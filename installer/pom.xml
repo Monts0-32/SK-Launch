@@ -12,37 +12,71 @@
 
     <artifactId>installer</artifactId>
     <packaging>jar</packaging>
-    <name>SK Launch - Installer</name>
+    <name>SK Launch - Mod Installer</name>
+
+    <properties>
+        <sk.app.name>SK Mod Installer</sk.app.name>
+        <sk.app.version>1.0.0</sk.app.version>
+        <sk.manifest.url>https://raw.githubusercontent.com/sk/server-config/main/modpack.json</sk.manifest.url>
+    </properties>
 
     <dependencies>
         <dependency>
             <groupId>com.sk</groupId>
             <artifactId>shared</artifactId>
         </dependency>
+        <dependency>
+            <groupId>org.openjfx</groupId>
+            <artifactId>javafx-controls</artifactId>
+        </dependency>
+        <dependency>
+            <groupId>org.openjfx</groupId>
+            <artifactId>javafx-fxml</artifactId>
+        </dependency>
     </dependencies>
 
     <build>
         <finalName>sk-mod-installer</finalName>
+        <resources>
+            <resource>
+                <directory>src/main/resources</directory>
+                <filtering>true</filtering>
+                <includes>
+                    <include>sk-config.json</include>
+                </includes>
+            </resource>
+            <resource>
+                <directory>src/main/resources</directory>
+                <filtering>false</filtering>
+                <excludes>
+                    <exclude>sk-config.json</exclude>
+                </excludes>
+            </resource>
+        </resources>
         <plugins>
             <plugin>
-                <groupId>org.apache.maven.plugins</groupId>
-                <artifactId>maven-shade-plugin</artifactId>
-                <version>3.5.3</version>
-                <executions>
-                    <execution>
-                        <phase>package</phase>
-                        <goals><goal>shade</goal></goals>
-                        <configuration>
-                            <createDependencyReducedPom>false</createDependencyReducedPom>
-                            <shadedArtifactAttached>false</shadedArtifactAttached>
-                            <transformers>
-                                <transformer implementation="org.apache.maven.plugins.shade.resource.ManifestResourceTransformer">
-                                    <mainClass>com.sk.installer.Main</mainClass>
-                                </transformer>
-                            </transformers>
-                        </configuration>
-                    </execution>
-                </executions>
+                <groupId>org.openjfx</groupId>
+                <artifactId>javafx-maven-plugin</artifactId>
+                <version>0.0.8</version>
+                <configuration>
+                    <mainClass>com.sk.installer.ui.InstallerApp</mainClass>
+                </configuration>
+            </plugin>
+            <!-- Production: `mvn package jpackage:jpackage` produces a native
+                 installer (.msi on Windows) so players double-click it. -->
+            <plugin>
+                <groupId>org.panteleyev</groupId>
+                <artifactId>jpackage-maven-plugin</artifactId>
+                <version>1.5.2</version>
+                <configuration>
+                    <appVersion>${sk.app.version}</appVersion>
+                    <name>${sk.app.name}</name>
+                    <vendor>SK Server</vendor>
+                    <destination>target/dist</destination>
+                    <runtimeImage>target/jlink-runtime</runtimeImage>
+                    <module>com.sk.installer/com.sk.installer.ui.InstallerApp</module>
+                    <addModules>java.base,java.net.http,jdk.crypto.ec,java.sql,javafx.controls,javafx.fxml</addModules>
+                </configuration>
             </plugin>
         </plugins>
     </build>

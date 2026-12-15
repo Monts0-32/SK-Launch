@@ -14,6 +14,15 @@
     <packaging>jar</packaging>
     <name>SK Launch - Launcher</name>
 
+    <!-- Bake these values into the launcher at build time.
+         End players never have to enter them. -->
+    <properties>
+        <sk.azure.clientId>REPLACE_WITH_YOUR_AZURE_CLIENT_ID</sk.azure.clientId>
+        <sk.manifest.url>https://raw.githubusercontent.com/sk/server-config/main/modpack.json</sk.manifest.url>
+        <sk.app.name>SK Launch</sk.app.name>
+        <sk.app.version>1.0.0</sk.app.version>
+    </properties>
+
     <dependencies>
         <dependency>
             <groupId>com.sk</groupId>
@@ -31,8 +40,24 @@
 
     <build>
         <finalName>sk-launcher</finalName>
+        <resources>
+            <resource>
+                <directory>src/main/resources</directory>
+                <filtering>true</filtering>
+                <includes>
+                    <include>sk-config.json</include>
+                </includes>
+            </resource>
+            <resource>
+                <directory>src/main/resources</directory>
+                <filtering>false</filtering>
+                <excludes>
+                    <exclude>sk-config.json</exclude>
+                </excludes>
+            </resource>
+        </resources>
         <plugins>
-            <!-- Development: `mvn javafx:run` launches the app in place. -->
+            <!-- Dev: `mvn javafx:run` -->
             <plugin>
                 <groupId>org.openjfx</groupId>
                 <artifactId>javafx-maven-plugin</artifactId>
@@ -41,9 +66,27 @@
                     <mainClass>com.sk.launcher.ui.LauncherApp</mainClass>
                 </configuration>
             </plugin>
-            <!-- Production: `mvn package jpackage:jpackage` builds a native installer
-                 (MSI on Windows, DMG on Mac, DEB on Linux) that bundles a custom JRE
-                 with JavaFX. See README for the exact command. -->
+
+            <!-- Production: `mvn package jpackage:jpackage`
+                 Produces a native installer (.msi on Windows) with a bundled JRE +
+                 JavaFX. Players double-click the .msi and they're done. -->
+            <plugin>
+                <groupId>org.panteleyev</groupId>
+                <artifactId>jpackage-maven-plugin</artifactId>
+                <version>1.5.2</version>
+                <configuration>
+                    <appVersion>${sk.app.version}</appVersion>
+                    <name>${sk.app.name}</name>
+                    <vendor>SK Server</vendor>
+                    <destination>target/dist</destination>
+                    <javaOptions>
+                        <option>-Dsk.azure.clientId=${sk.azure.clientId}</option>
+                    </javaOptions>
+                    <runtimeImage>target/jlink-runtime</runtimeImage>
+                    <module>com.sk.launcher/com.sk.launcher.ui.LauncherApp</module>
+                    <addModules>java.base,java.net.http,jdk.crypto.ec,java.sql,javafx.controls,javafx.fxml,java.management</addModules>
+                </configuration>
+            </plugin>
         </plugins>
     </build>
 </project>

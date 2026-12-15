@@ -1,0 +1,4 @@
+{
+  "azureClientId": "${sk.azure.clientId}",
+  "manifestUrl": "${sk.manifest.url}"
+}

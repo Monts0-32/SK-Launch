@@ -3,28 +3,26 @@ package com.sk.launcher.util;
 import com.fasterxml.jackson.annotation.JsonIgnoreProperties;
 import com.fasterxml.jackson.annotation.JsonProperty;
 import com.fasterxml.jackson.databind.DeserializationFeature;
+import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 
 import java.io.IOException;
+import java.io.InputStream;
 import java.nio.file.Files;
 import java.nio.file.Path;
 
 /**
  * Per-user config stored in {@code ~/.sk-launch/config.json}.
- * Holds the Microsoft OAuth client id (which you must register yourself),
- * the manifest URL, and the game install directory.
+ *
+ * The Microsoft Azure client id is **not** stored here — it's baked into the
+ * launcher at build time (see {@link #resolveAzureClientId()}). The end
+ * player never has to know what Azure is.
  */
 @JsonIgnoreProperties(ignoreUnknown = true)
 public class LauncherConfig {
 
-    @JsonProperty("azureClientId")
-    private String azureClientId = "";
-
     @JsonProperty("manifestUrl")
     private String manifestUrl = "";
-
-    @JsonProperty("manifestPath")
-    private String manifestPath = "";
 
     @JsonProperty("gameDir")
     private String gameDir = "";
@@ -32,14 +30,8 @@ public class LauncherConfig {
     @JsonProperty("jvmArgs")
     private String jvmArgs = "-Xmx4G -Xms2G";
 
-    public String getAzureClientId() { return azureClientId; }
-    public void setAzureClientId(String s) { this.azureClientId = s; }
-
     public String getManifestUrl() { return manifestUrl; }
     public void setManifestUrl(String s) { this.manifestUrl = s; }
-
-    public String getManifestPath() { return manifestPath; }
-    public void setManifestPath(String s) { this.manifestPath = s; }
 
     public String getGameDir() { return gameDir; }
     public void setGameDir(String s) { this.gameDir = s; }
@@ -75,5 +67,24 @@ public class LauncherConfig {
         Path f = configFile();
         Files.createDirectories(f.getParent());
         MAPPER.writerWithDefaultPrettyPrinter().writeValue(f.toFile(), this);
+    }
+
+    /**
+     * Resolves the Azure client id used for Microsoft auth. Priority:
+     *   1. {@code -Dsk.azure.clientId=...} JVM arg (for devs)
+     *   2. {@code /sk-config.json} baked into the launcher JAR by Maven
+     *   3. Empty string → launcher shows a friendly setup message
+     */
+    public static String resolveAzureClientId() {
+        String dev = System.getProperty("sk.azure.clientId", "");
+        if (!dev.isEmpty()) return dev;
+
+        try (InputStream in = LauncherConfig.class.getResourceAsStream("/sk-config.json")) {
+            if (in == null) return "";
+            JsonNode node = MAPPER.readTree(in);
+            return node.path("azureClientId").asText("");
+        } catch (Exception e) {
+            return "";
+        }
     }
 }

@@ -19,15 +19,20 @@ import javafx.scene.Scene;
 import javafx.scene.control.*;
 import javafx.scene.layout.*;
 import javafx.scene.text.Font;
+import javafx.scene.text.FontWeight;
 import javafx.stage.Stage;
 
 import java.nio.file.Path;
 import java.util.List;
 
 /**
- * JavaFX launcher UI. Single-window, two states:
- *   1) Login (if no saved Microsoft token)
- *   2) Main (manifest info + "Play" button)
+ * JavaFX launcher UI. Designed for non-technical players:
+ *   - No "Azure" / "client id" / "manifest URL" jargon visible
+ *   - One "Sign in with Microsoft" button, one "Play" button
+ *   - Settings dialog still exists but only for advanced users (game directory)
+ *
+ * The Microsoft client id is baked into the JAR at build time, so the player
+ * never has to know what Azure is.
  */
 public class LauncherApp extends Application {
 
@@ -41,9 +46,9 @@ public class LauncherApp extends Application {
         this.stage = stage;
         config = LauncherConfig.load();
 
-        // Try to load cached login
         try {
-            profile = MicrosoftAuth.loadSaved(Path.of(System.getProperty("user.home"), ".sk-launch", "token.json"));
+            profile = MicrosoftAuth.loadSaved(Path.of(System.getProperty("user.home"),
+                    ".sk-launch", "token.json"));
         } catch (Exception ignored) { profile = null; }
 
         if (profile == null || profile.mcAccessToken == null) {
@@ -53,18 +58,30 @@ public class LauncherApp extends Application {
         }
 
         stage.setTitle("SK Launch");
+        stage.setResizable(false);
         stage.show();
     }
 
     // ---- Login screen ----
 
     private void showLogin() {
+        VBox root = new VBox(14);
+        root.setPadding(new Insets(32));
+        root.setAlignment(Pos.CENTER);
+
         Label title = new Label("SK Launch");
-        title.setFont(Font.font(24));
-        Label subtitle = new Label("Sign in with your Microsoft account to play.");
+        title.setFont(Font.font("System", FontWeight.BOLD, 26));
+
+        Label subtitle = new Label("Sign in with Microsoft to play on the SK server.");
+        subtitle.setWrapText(true);
+        subtitle.setMaxWidth(320);
+        subtitle.setStyle("-fx-text-alignment: center;");
+
         Button loginBtn = new Button("Sign in with Microsoft");
-        Button settingsBtn = new Button("Settings");
-        Hyperlink help = new Hyperlink("Need help setting up the launcher?");
+        loginBtn.setPrefWidth(260);
+        loginBtn.setPrefHeight(40);
+        loginBtn.setStyle("-fx-font-size: 14px; -fx-font-weight: bold;");
+
         Label status = new Label();
 
         loginBtn.setOnAction(e -> {
@@ -72,7 +89,13 @@ public class LauncherApp extends Application {
             status.setText("Opening browser...");
             Task<McProfile> t = new Task<>() {
                 @Override protected McProfile call() throws Exception {
-                    return MicrosoftAuth.login(config.getAzureClientId());
+                    String clientId = LauncherConfig.resolveAzureClientId();
+                    if (clientId.isEmpty()) {
+                        throw new IllegalStateException(
+                            "This launcher build is missing its Microsoft configuration. "
+                          + "Ask the server admin for a fresh launcher download.");
+                    }
+                    return MicrosoftAuth.login(clientId);
                 }
             };
             t.setOnSucceeded(ev -> {
@@ -84,43 +107,40 @@ public class LauncherApp extends Application {
             t.setOnFailed(ev -> {
                 loginBtn.setDisable(false);
                 status.setText("Login failed: " + t.getException().getMessage());
+                status.setWrapText(true);
+                status.setMaxWidth(320);
             });
             new Thread(t, "ms-auth").start();
         });
 
-        settingsBtn.setOnAction(e -> showSettings());
+        Hyperlink advanced = new Hyperlink("Advanced settings");
+        advanced.setOnAction(e -> showSettings());
 
-        VBox root = new VBox(12, title, subtitle, loginBtn, settingsBtn, help, status);
-        root.setPadding(new Insets(24));
-        root.setAlignment(Pos.CENTER);
-        stage.setScene(new Scene(root, 420, 320));
+        root.getChildren().addAll(title, subtitle, loginBtn, status, advanced);
+        stage.setScene(new Scene(root, 420, 280));
     }
 
-    // ---- Settings dialog ----
+    // ---- Settings dialog (advanced; rarely needed) ----
 
     private void showSettings() {
         Dialog<LauncherConfig> d = new Dialog<>();
-        d.setTitle("Launcher Settings");
+        d.setTitle("Advanced Settings");
+        d.setHeaderText("These are rarely needed. Most players can ignore this dialog.");
         d.getDialogPane().getButtonTypes().addAll(ButtonType.OK, ButtonType.CANCEL);
 
-        TextField clientId = new TextField(config.getAzureClientId());
-        TextField manifest = new TextField(config.getManifestUrl());
         TextField gameDir = new TextField(config.getGameDir());
         TextField jvm = new TextField(config.getJvmArgs());
 
         GridPane g = new GridPane();
         g.setHgap(8); g.setVgap(8);
-        g.addRow(0, new Label("Azure client id:"),  clientId);
-        g.addRow(1, new Label("Manifest URL:"),    manifest);
-        g.addRow(2, new Label("Game directory:"),  gameDir);
-        g.addRow(3, new Label("JVM args:"),        jvm);
-        clientId.setPrefWidth(280);
+        g.addRow(0, new Label("Game directory (where MC gets installed):"), gameDir);
+        g.addRow(1, new Label("Memory (JVM args):"), jvm);
+        gameDir.setPrefWidth(360);
+        jvm.setPrefWidth(360);
 
         d.getDialogPane().setContent(g);
         d.setResultConverter(btn -> {
             if (btn != ButtonType.OK) return null;
-            config.setAzureClientId(clientId.getText());
-            config.setManifestUrl(manifest.getText());
             config.setGameDir(gameDir.getText());
             config.setJvmArgs(jvm.getText());
             return config;
@@ -131,25 +151,51 @@ public class LauncherApp extends Application {
     // ---- Main screen ----
 
     private void showMain() {
+        VBox root = new VBox(12);
+        root.setPadding(new Insets(28));
+        root.setAlignment(Pos.CENTER);
+
         Label title = new Label("SK Launch");
-        title.setFont(Font.font(22));
+        title.setFont(Font.font("System", FontWeight.BOLD, 24));
 
         Label hello = new Label("Signed in as " + (profile != null ? profile.username : "?"));
-        Label server = new Label("Server: -");
-        Label mcVer = new Label("Minecraft: -");
-        Label fabricVer = new Label("Fabric Loader: -");
+
+        VBox info = new VBox(4);
+        info.setAlignment(Pos.CENTER);
+        Label server   = new Label("Server: -");
+        Label mcVer    = new Label("Minecraft: -");
         Label modCount = new Label("Mods: -");
+        info.getChildren().addAll(server, mcVer, modCount);
 
         Button playBtn = new Button("Play");
-        playBtn.setPrefWidth(200);
-        Button settingsBtn = new Button("Settings");
+        playBtn.setPrefWidth(260);
+        playBtn.setPrefHeight(48);
+        playBtn.setStyle("-fx-font-size: 16px; -fx-font-weight: bold;");
+
         ProgressBar bar = new ProgressBar(0);
-        bar.setPrefWidth(360);
+        bar.setPrefWidth(340);
+
         Label status = new Label("Ready");
+        status.setWrapText(true);
+        status.setMaxWidth(340);
+
+        Hyperlink signOut = new Hyperlink("Sign out");
+        signOut.setOnAction(e -> {
+            try { java.nio.file.Files.deleteIfExists(Path.of(System.getProperty("user.home"),
+                    ".sk-launch", "token.json")); } catch (Exception ignored) {}
+            profile = null;
+            showLogin();
+        });
+
+        Hyperlink advanced = new Hyperlink("Advanced");
+        advanced.setOnAction(e -> showSettings());
+
+        HBox bottom = new HBox(20, signOut, advanced);
+        bottom.setAlignment(Pos.CENTER);
 
         playBtn.setOnAction(e -> {
             playBtn.setDisable(true);
-            bar.setProgress(-1); // indeterminate
+            bar.setProgress(-1);
             Task<Void> t = new Task<>() {
                 @Override protected Void call() throws Exception {
                     runInstallAndLaunch(status, bar);
@@ -165,50 +211,52 @@ public class LauncherApp extends Application {
             new Thread(t, "launcher").start();
         });
 
-        HBox buttons = new HBox(8, playBtn, settingsBtn);
-        buttons.setAlignment(Pos.CENTER);
+        root.getChildren().addAll(title, hello, new Separator(), info,
+                new Separator(), playBtn, bar, status, bottom);
+        stage.setScene(new Scene(root, 460, 460));
 
-        VBox root = new VBox(10,
-                title, hello, new Separator(),
-                server, mcVer, fabricVer, modCount, new Separator(),
-                buttons, bar, status);
-        root.setPadding(new Insets(24));
-        root.setAlignment(Pos.CENTER);
-        stage.setScene(new Scene(root, 460, 420));
-
-        settingsBtn.setOnAction(e -> showSettings());
-
-        // Load manifest in background to populate the labels.
+        // Load manifest in background to populate labels.
         new Thread(() -> {
             try {
                 manifest = loadManifest();
                 Platform.runLater(() -> {
-                    server.setText("Server: " + (manifest.getServerAddress() != null ? manifest.getServerAddress() : "?"));
-                    mcVer.setText("Minecraft: " + manifest.getMinecraftVersion());
-                    fabricVer.setText("Fabric Loader: " + manifest.getFabricLoader());
-                    modCount.setText("Mods: " + manifest.getRequiredMods().size());
+                    server.setText("Server: " + (manifest.getServerAddress() != null
+                            ? manifest.getServerAddress() : "?"));
+                    mcVer.setText("Minecraft " + manifest.getMinecraftVersion());
+                    modCount.setText(manifest.getRequiredMods().size() + " mods ready");
                 });
             } catch (Exception ex) {
-                Platform.runLater(() -> status.setText("Manifest error: " + ex.getMessage()));
+                Platform.runLater(() -> status.setText("Could not load mod list: " + ex.getMessage()));
             }
         }, "manifest-load").start();
     }
 
     private ModpackManifest loadManifest() throws Exception {
-        if (!config.getManifestUrl().isEmpty()) {
-            return ManifestLoader.fromUrl(config.getManifestUrl());
-        }
-        throw new IllegalStateException("No manifest URL configured. Open Settings and set one.");
+        // 1. Baked-in URL (default for built launchers)
+        String bakedUrl = LauncherConfig.resolveAzureClientId().isEmpty()
+                ? "" : readBakedManifestUrl();
+        if (!bakedUrl.isEmpty()) return ManifestLoader.fromUrl(bakedUrl);
+        // 2. User-configured URL
+        if (!config.getManifestUrl().isEmpty()) return ManifestLoader.fromUrl(config.getManifestUrl());
+        throw new IllegalStateException("This launcher has no mod list configured.");
+    }
+
+    private String readBakedManifestUrl() {
+        try (var in = LauncherConfig.class.getResourceAsStream("/sk-config.json")) {
+            if (in == null) return "";
+            JsonNode n = new com.fasterxml.jackson.databind.ObjectMapper().readTree(in);
+            return n.path("manifestUrl").asText("");
+        } catch (Exception e) { return ""; }
     }
 
     private void runInstallAndLaunch(Label status, ProgressBar bar) throws Exception {
         Path gameDir = Path.of(config.getGameDir());
 
-        setStatus(status, "Installing Minecraft " + manifest.getMinecraftVersion() + "...");
+        setStatus(status, "Setting up Minecraft " + manifest.getMinecraftVersion() + "...");
         JsonNode versionData = MinecraftInstaller.install(
                 manifest.getMinecraftVersion(), gameDir, msg -> setStatus(status, msg));
 
-        setStatus(status, "Installing Fabric loader " + manifest.getFabricLoader() + "...");
+        setStatus(status, "Setting up Fabric loader " + manifest.getFabricLoader() + "...");
         FabricInstaller.Profile fabric = FabricInstaller.install(
                 manifest.getMinecraftVersion(), manifest.getFabricLoader(), gameDir);
 
@@ -220,16 +268,12 @@ public class LauncherApp extends Application {
             for (var r : results) if (!r.ok()) sb.append("\n  - ").append(r.entry.getName()).append(": ").append(r.error);
             setStatus(status, sb.toString());
         } else {
-            setStatus(status, "Installed " + results.size() + " mods. Launching...");
+            setStatus(status, "All set! Launching...");
         }
 
         Process p = GameLauncher.launch(
                 manifest.getMinecraftVersion(),
                 fabric, versionData, results, profile, config);
-        // Don't waitFor() — the player wants to play, not sit in the launcher UI.
-        // The launched game inherits our console (inheritIO()) so logs still show.
-        // Attach an exit handler so we don't leave a zombie process behind if the
-        // launcher UI is closed while the game is running.
         p.onExit().thenRun(() -> Platform.runLater(() ->
                 setStatus(status, "Game exited (code " + p.exitValue() + ")")));
     }
