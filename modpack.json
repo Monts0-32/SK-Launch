@@ -1,0 +1,15 @@
+{
+  "name": "SK Survival",
+  "minecraftVersion": "1.20.1",
+  "fabricLoader": "0.15.11",
+  "serverAddress": "play.sk.example.com",
+  "mods": [
+    { "name": "Fabric API",        "slug": "P7dR8mSH", "source": "modrinth", "required": true },
+    { "name": "Lithium",           "slug": "gvQqUF3z", "source": "modrinth", "required": true },
+    { "name": "Krypton",           "slug": "fQEFR5FK", "source": "modrinth", "required": true },
+    { "name": "FerriteCore",       "slug": "uXXdF8BP", "source": "modrinth", "required": true },
+    { "name": "Mod Menu",          "slug": "mOgUt4GM", "source": "modrinth", "required": false },
+    { "name": "LazyDFU",           "slug": "hvFnDODi", "source": "modrinth", "required": true },
+    { "name": "ImmediatelyFast",   "slug": "5ZwdcRci", "source": "modrinth", "required": false }
+  ]
+}
