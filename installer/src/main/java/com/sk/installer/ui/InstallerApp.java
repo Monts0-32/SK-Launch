@@ -67,7 +67,7 @@ public class InstallerApp extends Application {
         subtitle.setStyle("-fx-text-alignment: center;");
 
         Label pickLabel = new Label("Select where to install the mods:");
-        pickLabel.setFont(FontWeight.BOLD, 13);
+        pickLabel.setFont(Font.font("System", FontWeight.BOLD, 13));
 
         VBox list = new VBox(6);
         list.setPadding(new Insets(8));
