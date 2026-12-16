@@ -57,6 +57,25 @@
             </resource>
         </resources>
         <plugins>
+            <!-- Copy runtime deps (JavaFX jars) to target/dependency so jlink can find them -->
+            <plugin>
+                <groupId>org.apache.maven.plugins</groupId>
+                <artifactId>maven-dependency-plugin</artifactId>
+                <version>3.8.1</version>
+                <executions>
+                    <execution>
+                        <id>copy-deps</id>
+                        <phase>process-resources</phase>
+                        <goals><goal>copy-dependencies</goal></goals>
+                        <configuration>
+                            <outputDirectory>${project.build.directory}/dependency</outputDirectory>
+                            <includeScope>runtime</includeScope>
+                            <overWriteSnapshots>true</overWriteSnapshots>
+                        </configuration>
+                    </execution>
+                </executions>
+            </plugin>
+
             <!-- Dev: `mvn javafx:run` -->
             <plugin>
                 <groupId>org.openjfx</groupId>
@@ -67,9 +86,8 @@
                 </configuration>
             </plugin>
 
-            <!-- Production: `mvn package jpackage:jpackage`
-                 Produces a native installer (.msi on Windows) with a bundled JRE +
-                 JavaFX. Players double-click the .msi and they're done. -->
+            <!-- Production: build a custom JRE with jlink, then wrap it in an .msi.
+                 Run via: mvn package jpackage:jlink jpackage:jpackage -->
             <plugin>
                 <groupId>org.panteleyev</groupId>
                 <artifactId>jpackage-maven-plugin</artifactId>
@@ -83,8 +101,14 @@
                         <option>-Dsk.azure.clientId=${sk.azure.clientId}</option>
                     </javaOptions>
                     <runtimeImage>target/jlink-runtime</runtimeImage>
+                    <modulePath>
+                        <modulePath>${project.build.directory}/dependency</modulePath>
+                    </modulePath>
                     <module>com.sk.launcher/com.sk.launcher.ui.LauncherApp</module>
                     <addModules>java.base,java.net.http,jdk.crypto.ec,java.sql,javafx.controls,javafx.fxml,java.management</addModules>
+                    <stripDebug>true</stripDebug>
+                    <noManPages>true</noManPages>
+                    <noHeaderFiles>true</noHeaderFiles>
                 </configuration>
             </plugin>
         </plugins>

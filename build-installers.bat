@@ -34,15 +34,19 @@ echo [1/3] Compiling...
 call mvn -B clean package -Dsk.azure.clientId="%AZURE_CLIENT_ID%" -Dsk.manifest.url="%MANIFEST_URL%"
 if errorlevel 1 goto fail
 
-REM 2. Bundle the launcher into a native installer.
+REM 2. Build the launcher .msi (jlink custom JRE + jpackage bundle).
 echo.
 echo [2/3] Bundling launcher .msi (this step takes longest)...
+call mvn -B -pl launcher org.panteleyev:jpackage-maven-plugin:jlink -Dsk.azure.clientId="%AZURE_CLIENT_ID%"
+if errorlevel 1 goto fail
 call mvn -B -pl launcher org.panteleyev:jpackage-maven-plugin:jpackage -Dsk.azure.clientId="%AZURE_CLIENT_ID%"
 if errorlevel 1 goto fail
 
-REM 3. Bundle the installer.
+REM 3. Build the installer .msi.
 echo.
 echo [3/3] Bundling installer .msi...
+call mvn -B -pl installer org.panteleyev:jpackage-maven-plugin:jlink -Dsk.manifest.url="%MANIFEST_URL%"
+if errorlevel 1 goto fail
 call mvn -B -pl installer org.panteleyev:jpackage-maven-plugin:jpackage -Dsk.manifest.url="%MANIFEST_URL%"
 if errorlevel 1 goto fail
 
