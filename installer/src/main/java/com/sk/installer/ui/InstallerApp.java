@@ -165,6 +165,7 @@ public class InstallerApp extends Application {
         installBtn.setPrefHeight(44);
         installBtn.setStyle("-fx-background-color: #2b6cb0; -fx-text-fill: white; "
                 + "-fx-font-size: 14px; -fx-font-weight: bold;");
+        installBtn.setOnAction(e -> startInstall());
         // Always enabled once UI is up; show a helpful error on click if no
         // valid targets are ticked.
         installBtn.setDisable(true);
@@ -174,11 +175,30 @@ public class InstallerApp extends Application {
         Button clear = new Button("Clear");
         clear.setOnAction(e -> boxes.forEach(b -> b.setSelected(false)));
 
+        Button createProfile = new Button("Create Modrinth profile");
+        createProfile.setStyle("-fx-background-color: #1d4ed8; -fx-text-fill: white;");
+        createProfile.setOnAction(e -> createModrinthProfileFromFooter());
+        createProfile.setTooltip(new Tooltip(
+                "Create a new Modrinth instance for the current modpack's Minecraft + Fabric version. "
+              + "Writes to Modrinth's database directly (close Modrinth first if it's running)."));
+
         HBox actions = new HBox(10, installBtn, selectAll, clear);
         actions.setAlignment(Pos.CENTER_LEFT);
 
-        footer.getChildren().addAll(actions, progressLabel, bar, summaryBox);
+        HBox actions2 = new HBox(10, createProfile);
+        actions2.setAlignment(Pos.CENTER_LEFT);
+
+        VBox actionsStack = new VBox(8, actions, actions2);
+        footer.getChildren().addAll(actionsStack, progressLabel, bar, summaryBox);
         return footer;
+    }
+
+    private void createModrinthProfileFromFooter() {
+        if (manifest == null) {
+            showError("Modpack not loaded yet", "Wait for the mod list to load, then try again.");
+            return;
+        }
+        createModrinthProfile(manifest.getMinecraftVersion());
     }
 
     private Label sectionLabel(String text) {
