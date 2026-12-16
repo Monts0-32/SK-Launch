@@ -104,6 +104,7 @@
                         <option>-Dsk.azure.clientId=${sk.azure.clientId}</option>
                     </javaOptions>
                     <runtimeImage>${project.build.directory}/jlink-runtime</runtimeImage>
+                    <input>${project.build.directory}</input>
                     <mainJar>${project.build.directory}/${project.build.finalName}.jar</mainJar>
                     <mainClass>com.sk.launcher.ui.LauncherApp</mainClass>
                 </configuration>
