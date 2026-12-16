@@ -6,6 +6,8 @@ import javafx.scene.canvas.GraphicsContext;
 import javafx.scene.image.Image;
 import javafx.scene.layout.Pane;
 import javafx.scene.paint.*;
+import javafx.scene.shape.StrokeLineCap;
+import javafx.scene.shape.StrokeLineJoin;
 
 import java.io.FileInputStream;
 import java.nio.file.Files;
@@ -36,9 +38,8 @@ public final class LauncherIconFactory {
         Path override = Path.of(System.getProperty("user.home"),
                 ".sk-launch", "launcher-icons", key + ".png");
         if (Files.exists(override)) {
-            try {
-                Image img = new Image(new FileInputStream(override.toFile()),
-                        SIZE, SIZE, true, true, true);
+            try (FileInputStream fis = new FileInputStream(override.toFile())) {
+                Image img = new Image(fis, SIZE, SIZE, true, true);
                 if (!img.isError()) {
                     Pane p = new Pane();
                     javafx.scene.image.ImageView iv = new javafx.scene.image.ImageView(img);
@@ -56,10 +57,9 @@ public final class LauncherIconFactory {
 
     private static Pane drawProcedural(LauncherKind kind) {
         Canvas canvas = new Canvas(SIZE, SIZE);
-        canvas.setSnapToPixel(true);
         GraphicsContext g = canvas.getGraphicsContext2D();
-        g.setLineCap(StrokeCap.ROUND);
-        g.setLineJoin(StrokeJoin.ROUND);
+        g.setLineCap(StrokeLineCap.ROUND);
+        g.setLineJoin(StrokeLineJoin.ROUND);
 
         switch (kind) {
             case VANILLA    -> drawVanilla(g);
