@@ -9,9 +9,9 @@ REM
 REM Example: build-installers.bat a1b2c3d4-e5f6-7890-abcd-ef1234567890 ^
 REM                                https://raw.githubusercontent.com/you/sk-config/main/modpack.json
 REM
-REM Produces two .msi installers:
-REM   launcher\target\dist\SK Launch-1.0.0.msi
-REM   installer\target\dist\SK Mod Installer-1.0.0.msi
+REM Produces two Windows installer files:
+REM   launcher\target\dist\SK Launch-1.0.0.exe
+REM   installer\target\dist\SK Mod Installer-1.0.0.exe
 REM ---------------------------------------------------------------
 
 if "%~1"=="" goto usage
@@ -56,9 +56,9 @@ echo [2/5] Building launcher custom JRE via jlink...
     --strip-debug --no-man-pages --no-header-files
 if errorlevel 1 goto fail
 
-REM 3. jpackage wraps the launcher into a .msi.
+REM 3. jpackage wraps the launcher into a Windows installer.
 echo.
-echo [3/5] Bundling launcher .msi...
+echo [3/5] Bundling launcher installer...
 call mvn -B -pl launcher org.panteleyev:jpackage-maven-plugin:jpackage -Dsk.azure.clientId="%AZURE_CLIENT_ID%" -q
 if errorlevel 1 goto fail
 
@@ -74,7 +74,7 @@ if errorlevel 1 goto fail
 
 REM 5. jpackage for the installer tool.
 echo.
-echo [5/5] Bundling installer .msi...
+echo [5/5] Bundling installer installer...
 call mvn -B -pl installer org.panteleyev:jpackage-maven-plugin:jpackage -Dsk.manifest.url="%MANIFEST_URL%" -q
 if errorlevel 1 goto fail
 
@@ -82,8 +82,8 @@ echo.
 echo === Done ===
 echo.
 echo Output files:
-echo   launcher\target\dist\SK Launch-1.0.0.msi
-echo   installer\target\dist\SK Mod Installer-1.0.0.msi
+echo   launcher\target\dist\SK Launch-1.0.0.exe
+echo   installer\target\dist\SK Mod Installer-1.0.0.exe
 echo.
 echo Upload these to wherever your players download from.
 endlocal
