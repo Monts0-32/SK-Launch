@@ -46,6 +46,15 @@ public final class ModInjector {
                             + "Use the SK Launch launcher or add a Forge/Fabric install to your normal launcher.");
         }
 
+        // Lock to the manifest's Minecraft version. If the target's version is known
+        // and doesn't match, refuse to install (the mods are version-specific).
+        String manifestMc = manifest.getMinecraftVersion();
+        if (target.gameVersion != null && !target.gameVersion.equals(manifestMc)) {
+            return new Report(target, List.of(), List.of(),
+                    "Minecraft version mismatch: target is " + target.gameVersion
+                  + ", this modpack is for " + manifestMc + ". Update the target launcher first.");
+        }
+
         Files.createDirectories(stagingDir);
         Files.createDirectories(target.modsDir);
 

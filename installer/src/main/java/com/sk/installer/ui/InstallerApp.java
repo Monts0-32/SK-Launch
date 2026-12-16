@@ -3,6 +3,7 @@ package com.sk.installer.ui;
 import com.sk.installer.detect.DetectedInstall;
 import com.sk.installer.detect.LauncherDetector;
 import com.sk.installer.detect.LauncherKind;
+import com.sk.installer.detect.ModrinthProfileCreator;
 import com.sk.installer.inject.ModInjector;
 import com.sk.installer.inject.ModInjector.Report;
 import com.sk.shared.manifest.ManifestLoader;
@@ -18,9 +19,6 @@ import javafx.scene.Scene;
 import javafx.scene.control.*;
 import javafx.scene.layout.*;
 import javafx.stage.DirectoryChooser;
-import javafx.scene.paint.Color;
-import javafx.scene.text.Font;
-import javafx.scene.text.FontWeight;
 import javafx.stage.Stage;
 
 import java.io.IOException;
@@ -31,9 +29,11 @@ import java.util.ArrayList;
 import java.util.List;
 
 /**
- * JavaFX dashboard UI for the mod installer. Designed for non-technical
- * players: every launcher gets a card, you tick the ones you want, then
- * one button does the rest. Progress, status, and a final summary.
+ * JavaFX dashboard for the mod installer. Designed for non-technical players.
+ * Each launcher is a card with name, version, and mod folder. If no Modrinth
+ * profile matches the manifest's Minecraft version, the user can create one
+ * with one click. The installer refuses to install into a target whose MC
+ * version doesn't match the manifest.
  */
 public class InstallerApp extends Application {
 
@@ -46,6 +46,7 @@ public class InstallerApp extends Application {
     private ProgressBar bar;
     private Label progressLabel;
     private VBox summaryBox;
+    private ModpackManifest manifest;
 
     @Override
     public void start(Stage stage) {
@@ -54,7 +55,6 @@ public class InstallerApp extends Application {
         stage.setResizable(false);
 
         BorderPane root = new BorderPane();
-        root.setPadding(new Insets(0));
         root.setStyle("-fx-background-color: #f4f5f7;");
 
         // --- Header ---
@@ -62,15 +62,13 @@ public class InstallerApp extends Application {
         header.setPadding(new Insets(20, 24, 16, 24));
         header.setStyle("-fx-background-color: #2b3a55;");
         Label title = new Label("SK Mod Installer");
-        title.setFont(Font.font("System", FontWeight.BOLD, 22));
-        title.setTextFill(Color.WHITE);
+        title.setStyle("-fx-font-size: 22px; -fx-font-weight: bold; -fx-text-fill: white;");
         Label subtitle = new Label("Installs the mods the SK server requires into your existing launcher.");
-        subtitle.setTextFill(Color.web("#c8d3e6"));
+        subtitle.setStyle("-fx-text-fill: #c8d3e6;");
         subtitle.setWrapText(true);
         subtitle.setMaxWidth(540);
-        headerStatus = new Label("Detecting your launchers...");
-        headerStatus.setTextFill(Color.web("#a0b0d0"));
-        headerStatus.setFont(Font.font("System", 11));
+        headerStatus = new Label("Loading mod list...");
+        headerStatus.setStyle("-fx-text-fill: #a0b0d0; -fx-font-size: 11px;");
         header.getChildren().addAll(title, subtitle, headerStatus);
 
         // --- Center: launcher cards ---
@@ -79,17 +77,6 @@ public class InstallerApp extends Application {
         scroll.setStyle("-fx-background-color: transparent; -fx-background: transparent;");
         VBox cardList = new VBox(10);
         cardList.setPadding(new Insets(20, 24, 20, 24));
-
-        detected.addAll(new LauncherDetector().detectAll());
-        if (detected.isEmpty()) {
-            cardList.getChildren().add(emptyStateCard());
-            headerStatus.setText("No Minecraft launchers found");
-        } else {
-            headerStatus.setText(detected.size() + " launcher(s) detected");
-            for (DetectedInstall d : detected) {
-                cardList.getChildren().add(cardFor(d));
-            }
-        }
         scroll.setContent(cardList);
         root.setCenter(scroll);
 
@@ -102,9 +89,8 @@ public class InstallerApp extends Application {
         bar.setPrefWidth(560);
         bar.setPrefHeight(8);
 
-        progressLabel = new Label("Ready");
-        progressLabel.setFont(Font.font("System", 12));
-        progressLabel.setTextFill(Color.web("#555"));
+        progressLabel = new Label("Loading...");
+        progressLabel.setStyle("-fx-font-size: 12px; -fx-text-fill: #555;");
 
         summaryBox = new VBox(4);
         summaryBox.setVisible(false);
@@ -112,10 +98,9 @@ public class InstallerApp extends Application {
         installBtn = new Button("Install mods");
         installBtn.setPrefWidth(280);
         installBtn.setPrefHeight(44);
-        installBtn.setFont(Font.font("System", FontWeight.BOLD, 14));
-        installBtn.setStyle("-fx-background-color: #2b6cb0; -fx-text-fill: white;");
-        installBtn.setDisable(detected.isEmpty()
-                || detected.stream().noneMatch(d -> d.kind.modCompatible));
+        installBtn.setStyle("-fx-background-color: #2b6cb0; -fx-text-fill: white; "
+                + "-fx-font-size: 14px; -fx-font-weight: bold;");
+        installBtn.setDisable(true); // re-enabled after manifest loads
 
         Button selectAll = new Button("Select all compatible");
         selectAll.setOnAction(e -> {
@@ -136,56 +121,117 @@ public class InstallerApp extends Application {
 
         stage.setScene(new Scene(root, 620, 560));
         stage.show();
+
+        // Load manifest + detected launchers on a background thread.
+        new Thread(this::loadManifestAndDetect, "installer-init").start();
     }
 
-    /** A launcher as a card with checkbox, name, version, and mod folder path. */
-    private Node cardFor(DetectedInstall d) {
+    private void loadManifestAndDetect() {
+        try {
+            manifest = loadManifest();
+            Platform.runLater(() -> {
+                String mc = manifest.getMinecraftVersion();
+                String loader = manifest.getFabricLoader();
+                headerStatus.setText("Modpack: " + manifest.getName()
+                        + " - Minecraft " + mc + " + Fabric " + loader);
+                detectAndRender(mc);
+            });
+        } catch (Exception e) {
+            Platform.runLater(() -> {
+                headerStatus.setText("Failed to load mod list: " + e.getMessage());
+                progressLabel.setText("Could not load mod list. Check your internet and try again.");
+            });
+        }
+    }
+
+    private void detectAndRender(String manifestMc) {
+        detected.clear();
+        boxes.clear();
+        statusLabels.clear();
+
+        detected.addAll(new LauncherDetector().detectAll());
+        boolean hasCompatible = false;
+        for (DetectedInstall d : detected) {
+            if (d.kind.modCompatible
+                    && (d.gameVersion == null || d.gameVersion.equals(manifestMc))) {
+                hasCompatible = true;
+            }
+        }
+
+        VBox cardList = (VBox) ((ScrollPane) ((BorderPane) stage.getScene().getRoot())
+                .getCenter()).getContent();
+        cardList.getChildren().clear();
+        if (detected.isEmpty()) {
+            cardList.getChildren().add(emptyStateCard());
+        } else {
+            for (DetectedInstall d : detected) {
+                cardList.getChildren().add(cardFor(d, manifestMc));
+            }
+        }
+
+        // Offer "Create Modrinth profile" if none exists with the right MC version.
+        if (!hasModrinthProfileFor(manifestMc)) {
+            cardList.getChildren().add(createModrinthCard(manifestMc));
+        }
+
+        installBtn.setDisable(!hasCompatible && !hasModrinthProfileFor(manifestMc));
+    }
+
+    private boolean hasModrinthProfileFor(String mc) {
+        for (DetectedInstall d : detected) {
+            if (d.kind == LauncherKind.MODRINTH && mc.equals(d.gameVersion)) return true;
+        }
+        return false;
+    }
+
+    /** A launcher as a card with checkbox, name, MC version, and mod folder path. */
+    private Node cardFor(DetectedInstall d, String manifestMc) {
         HBox card = new HBox(14);
         boolean ok = d.kind.modCompatible;
+        boolean versionOk = ok && (d.gameVersion == null || d.gameVersion.equals(manifestMc));
         card.setStyle(
-            "-fx-background-color: " + (ok ? "#ffffff" : "#f7f7f9") + ";"
-          + "-fx-border-color: "    + (ok ? "#cbd5e1" : "#e2e8f0") + ";"
+            "-fx-background-color: " + (ok ? (versionOk ? "#ffffff" : "#fef3f2") : "#f7f7f9") + ";"
+          + "-fx-border-color: "    + (ok ? (versionOk ? "#cbd5e1" : "#fca5a5") : "#e2e8f0") + ";"
           + "-fx-border-radius: 8;"
           + "-fx-background-radius: 8;"
           + "-fx-padding: 14;"
         );
         card.setAlignment(Pos.CENTER_LEFT);
 
-        // Left: dot indicator (avoids unicode-render issues on some systems)
-        Label dot = new Label(ok ? "●" : "▲");
+        Label dot = new Label(ok ? (versionOk ? "●" : "x") : "▲");
         dot.setMinWidth(28);
         dot.setPrefWidth(28);
         dot.setAlignment(Pos.CENTER);
         dot.setStyle(
-            "-fx-font-size: 18px;"
-          + "-fx-font-weight: bold;"
-          + "-fx-text-fill: " + (ok ? "#22c55e" : "#f59e0b") + ";"
+            "-fx-font-size: 18px; -fx-font-weight: bold;"
+          + "-fx-text-fill: " + (ok ? (versionOk ? "#22c55e" : "#b91c1c") : "#f59e0b") + ";"
         );
 
-        // Center: name + path
         VBox info = new VBox(3);
         info.setMinWidth(200);
         Label name = new Label(d.label != null ? d.label : "?");
         name.setStyle("-fx-font-size: 14px; -fx-font-weight: bold; -fx-text-fill: #111827;");
-        Label path = new Label(d.modsDir != null ? d.modsDir.toString() : "(no mods folder)");
+        String pathStr = d.modsDir != null ? d.modsDir.toString()
+                : (ok ? "(mods folder will be created)" : "(no mods folder)");
+        Label path = new Label(pathStr);
         path.setStyle("-fx-font-size: 11px; -fx-text-fill: #6b7280;");
         path.setWrapText(true);
-        info.getChildren().addAll(name, path);
+        if (!versionOk && d.gameVersion != null) {
+            Label mismatch = new Label(
+                    "Minecraft " + d.gameVersion + " installed, but modpack needs " + manifestMc);
+            mismatch.setStyle("-fx-font-size: 11px; -fx-text-fill: #b91c1c; -fx-font-weight: bold;");
+            info.getChildren().addAll(name, mismatch, path);
+        } else {
+            info.getChildren().addAll(name, path);
+        }
 
-        // Right: checkbox + per-card status label
         VBox right = new VBox(4);
         right.setAlignment(Pos.CENTER_RIGHT);
         CheckBox cb = new CheckBox();
         cb.setSelected(false);
-        if (!ok) {
+        if (!ok || !versionOk) {
             cb.setDisable(true);
             cb.setSelected(false);
-            String reason = switch (d.kind) {
-                case LUNAR   -> "Lunar is a utility client and can't load Fabric mods.";
-                case BADLION -> "Badlion is a utility client and can't load Fabric mods.";
-                default      -> "Not compatible";
-            };
-            cb.setTooltip(new Tooltip(reason));
         }
         Label status = new Label("");
         status.setMinWidth(80);
@@ -201,14 +247,63 @@ public class InstallerApp extends Application {
         return card;
     }
 
+    /** Card offering to create a new Modrinth profile with the manifest's MC version. */
+    private Node createModrinthCard(String manifestMc) {
+        HBox card = new HBox(14);
+        card.setStyle(
+            "-fx-background-color: #eff6ff;"
+          + "-fx-border-color: #93c5fd;"
+          + "-fx-border-radius: 8;"
+          + "-fx-background-radius: 8;"
+          + "-fx-padding: 14;"
+        );
+        card.setAlignment(Pos.CENTER_LEFT);
+
+        Label plus = new Label("+");
+        plus.setMinWidth(28);
+        plus.setPrefWidth(28);
+        plus.setAlignment(Pos.CENTER);
+        plus.setStyle("-fx-font-size: 22px; -fx-font-weight: bold; -fx-text-fill: #2563eb;");
+
+        VBox info = new VBox(3);
+        info.setMinWidth(200);
+        Label name = new Label("Create new Modrinth profile: " + manifest.getName());
+        name.setStyle("-fx-font-size: 14px; -fx-font-weight: bold; -fx-text-fill: #1e3a8a;");
+        Label hint = new Label(
+                "No Modrinth profile for Minecraft " + manifestMc + " found. Click + to create one.");
+        hint.setStyle("-fx-font-size: 11px; -fx-text-fill: #1e40af;");
+        hint.setWrapText(true);
+        info.getChildren().addAll(name, hint);
+
+        Button createBtn = new Button("Create profile");
+        createBtn.setStyle("-fx-background-color: #2563eb; -fx-text-fill: white;");
+        createBtn.setOnAction(e -> createModrinthProfile(manifestMc));
+
+        card.getChildren().addAll(plus, info, createBtn);
+        HBox.setHgrow(info, Priority.ALWAYS);
+        return card;
+    }
+
+    private void createModrinthProfile(String mc) {
+        try {
+            DetectedInstall newProfile = ModrinthProfileCreator.create(
+                    manifest.getName(), mc, manifest.getFabricLoader());
+            detected.add(newProfile);
+            detectAndRender(mc); // rebuild cards
+        } catch (Exception ex) {
+            Alert a = new Alert(Alert.AlertType.ERROR, "Could not create profile: " + ex.getMessage());
+            a.showAndWait();
+        }
+    }
+
     private Node emptyStateCard() {
         VBox card = new VBox(10);
         card.setStyle(
-            "-fx-background-color: #ffffff;" +
-            "-fx-border-color: #cbd5e1;" +
-            "-fx-border-radius: 8;" +
-            "-fx-background-radius: 8;" +
-            "-fx-padding: 20;"
+            "-fx-background-color: #ffffff;"
+          + "-fx-border-color: #cbd5e1;"
+          + "-fx-border-radius: 8;"
+          + "-fx-background-radius: 8;"
+          + "-fx-padding: 20;"
         );
         Label l = new Label(
             "No Minecraft launchers were detected on this computer.\n\n"
@@ -216,7 +311,7 @@ public class InstallerApp extends Application {
           + "open them once so they create their folders, then run this installer again.\n\n"
           + "You can also point the installer at any mods folder manually:");
         l.setWrapText(true);
-        l.setTextFill(Color.web("#374151"));
+        l.setStyle("-fx-text-fill: #374151;");
 
         Button browse = new Button("Browse for mods folder...");
         browse.setOnAction(e -> browseForFolder());
@@ -236,8 +331,9 @@ public class InstallerApp extends Application {
                 ? modsDir
                 : modsDir.resolve("mods");
         DetectedInstall manual = new DetectedInstall(LauncherKind.VANILLA, target,
-                "Manual: " + modsDir.getFileName());
+                "Manual: " + modsDir.getFileName(), null);
         detected.add(manual);
+        installBtn.setDisable(false);
         refreshCardList();
     }
 
@@ -249,10 +345,11 @@ public class InstallerApp extends Application {
         boxes.clear();
         statusLabels.clear();
         for (DetectedInstall d : detected) {
-            cardList.getChildren().add(cardFor(d));
+            cardList.getChildren().add(cardFor(d, manifest != null ? manifest.getMinecraftVersion() : null));
         }
-        installBtn.setDisable(detected.isEmpty()
-                || detected.stream().noneMatch(d -> d.kind.modCompatible));
+        installBtn.setDisable(detected.stream().noneMatch(d ->
+                d.kind.modCompatible && (d.gameVersion == null
+                        || (manifest != null && d.gameVersion.equals(manifest.getMinecraftVersion())))));
     }
 
     private void startInstall() {
@@ -262,23 +359,22 @@ public class InstallerApp extends Application {
         }
         if (targets.isEmpty()) {
             progressLabel.setText("Tick at least one launcher first.");
-            progressLabel.setTextFill(Color.web("#b91c1c"));
+            progressLabel.setStyle("-fx-font-size: 12px; -fx-text-fill: #b91c1c;");
             return;
         }
-        progressLabel.setTextFill(Color.web("#555"));
+        progressLabel.setStyle("-fx-font-size: 12px; -fx-text-fill: #555;");
 
         installBtn.setDisable(true);
         bar.setProgress(-1);
-        progressLabel.setText("Loading mod list...");
+        progressLabel.setText("Resolving " + manifest.getAllMods().size() + " mods...");
 
         Task<Void> task = new Task<>() {
             @Override protected Void call() throws Exception {
-                ModpackManifest manifest = loadManifest();
                 Path staging = Path.of(System.getProperty("java.io.tmpdir"), "sk-mod-staging");
                 if (Files.exists(staging)) deleteRec(staging);
                 Files.createDirectories(staging);
 
-                setMessage("Resolving mod list for Minecraft " + manifest.getMinecraftVersion() + "...");
+                setMessage("Downloading mods from Modrinth...");
                 List<ModDownloader.Result> resolved = ModDownloader.downloadAll(manifest, staging);
                 long failed = resolved.stream().filter(r -> !r.ok()).count();
                 if (failed > 0 && failed == resolved.size()) {
@@ -289,8 +385,7 @@ public class InstallerApp extends Application {
                 int done = 0;
                 List<String> successLines = new ArrayList<>();
                 List<String> failedLines = new ArrayList<>();
-                for (int i = 0; i < targets.size(); i++) {
-                    DetectedInstall t = targets.get(i);
+                for (DetectedInstall t : targets) {
                     setMessage("Installing into: " + t.label);
                     Report rep;
                     try {
@@ -300,38 +395,39 @@ public class InstallerApp extends Application {
                     }
                     final int cardIdx = detected.indexOf(t);
                     final Report finalRep = rep;
-                    final String line = finalRep.ok()
-                            ? "✓  " + t.label + " (" + finalRep.copiedFiles.size() + " mods)"
-                            : "✗  " + t.label + " - " + finalRep.error;
                     Platform.runLater(() -> {
                         if (cardIdx >= 0 && cardIdx < statusLabels.size()) {
                             statusLabels.get(cardIdx).setText(finalRep.ok() ? "done" : "failed");
-                            statusLabels.get(cardIdx).setTextFill(finalRep.ok()
-                                    ? Color.web("#22c55e") : Color.web("#b91c1c"));
+                            statusLabels.get(cardIdx).setStyle(
+                                "-fx-font-size: 10px; -fx-text-fill: "
+                              + (finalRep.ok() ? "#16a34a;" : "#b91c1c;"));
                         }
                     });
                     done++;
                     final int currentDone = done;
                     Platform.runLater(() -> bar.setProgress(currentDone / (double) targets.size()));
-                    (rep.ok() ? successLines : failedLines).add(line);
+                    (rep.ok() ? successLines : failedLines).add(
+                        (rep.ok() ? "OK  " : "X   ") + t.label
+                        + (rep.ok() ? " (" + rep.copiedFiles.size() + " mods)" : " - " + rep.error)
+                    );
                 }
 
                 Platform.runLater(() -> {
                     summaryBox.getChildren().clear();
                     for (String s : successLines) {
                         Label l = new Label(s);
-                        l.setTextFill(Color.web("#16a34a"));
+                        l.setStyle("-fx-text-fill: #16a34a;");
                         summaryBox.getChildren().add(l);
                     }
                     for (String s : failedLines) {
                         Label l = new Label(s);
-                        l.setTextFill(Color.web("#b91c1c"));
+                        l.setStyle("-fx-text-fill: #b91c1c;");
                         summaryBox.getChildren().add(l);
                     }
                     summaryBox.setVisible(true);
                     progressLabel.setText(failedLines.isEmpty()
-                            ? "Done! All selected launchers have the mods installed."
-                            : "Done with errors — see list below.");
+                            ? "Done! Installed all mods into " + successLines.size() + " location(s)."
+                            : "Done with errors - see list below.");
                     installBtn.setDisable(false);
                     installBtn.setText("Close");
                     installBtn.setOnAction(ev -> stage.close());
@@ -344,7 +440,7 @@ public class InstallerApp extends Application {
             installBtn.setDisable(false);
             bar.setProgress(0);
             progressLabel.setText("Error: " + task.getException().getMessage());
-            progressLabel.setTextFill(Color.web("#b91c1c"));
+            progressLabel.setStyle("-fx-font-size: 12px; -fx-text-fill: #b91c1c;");
         });
         Thread t = new Thread(task, "installer");
         t.setDaemon(true);

@@ -9,11 +9,8 @@ import java.util.List;
 
 /**
  * Scans well-known install locations for each supported launcher.
- * Returns a {@link DetectedInstall} per detected profile/instance.
- *
- * Note: Lunar Client and Badlion Client are utility clients with no
- * Fabric/Forge mod folder; they show up as detected but flagged
- * {@code modCompatible=false} so the CLI can warn the user.
+ * Returns a {@link DetectedInstall} per detected profile/instance,
+ * including the Minecraft version where it can be determined.
  */
 public final class LauncherDetector {
 
@@ -38,25 +35,46 @@ public final class LauncherDetector {
         // Legacy launcher installs to %APPDATA%\.minecraft.
         Path mc = Path.of(appData, ".minecraft");
         if (Files.isDirectory(mc)) {
+            String ver = detectVanillaVersion(mc);
             out.add(new DetectedInstall(LauncherKind.VANILLA, mc.resolve("mods"),
-                    "Minecraft Launcher (.minecraft)"));
+                    "Minecraft Launcher (.minecraft)" + (ver != null ? " " + ver : ""),
+                    ver));
         }
         // Modern launcher (Microsoft Store) installs to
         // %LOCALAPPDATA%\Packages\Microsoft.4297127A2FCB5F8_*\LocalCache\Roaming\.minecraft
-        // The package suffix varies, so we glob for it.
         Path packages = Path.of(localAppData, "Packages");
         if (Files.isDirectory(packages)) {
             try (DirectoryStream<Path> ds = Files.newDirectoryStream(packages, "Microsoft.4297127A2FCB5F8*")) {
                 for (Path pkg : ds) {
                     Path modern = pkg.resolve("LocalCache").resolve("Roaming").resolve(".minecraft");
                     if (Files.isDirectory(modern)) {
+                        String ver = detectVanillaVersion(modern);
                         out.add(new DetectedInstall(LauncherKind.VANILLA, modern.resolve("mods"),
-                                "Minecraft Launcher (Microsoft Store)"));
+                                "Minecraft Launcher (Microsoft Store)" + (ver != null ? " " + ver : ""),
+                                ver));
                     }
                 }
             } catch (IOException ignored) {}
         }
         return out;
+    }
+
+    /** Look in .minecraft/versions/ for installed version directories. */
+    private String detectVanillaVersion(Path mcDir) {
+        Path versions = mcDir.resolve("versions");
+        if (!Files.isDirectory(versions)) return null;
+        try (DirectoryStream<Path> ds = Files.newDirectoryStream(versions)) {
+            for (Path v : ds) {
+                if (Files.isDirectory(v)) {
+                    String name = v.getFileName().toString();
+                    // Skip oddball entries
+                    if (name.contains(" ") || name.startsWith(".")) continue;
+                    // Just take the first; users typically have one installed
+                    return name;
+                }
+            }
+        } catch (IOException ignored) {}
+        return null;
     }
 
     // ---- CurseForge ----
@@ -68,17 +86,16 @@ public final class LauncherDetector {
         try (DirectoryStream<Path> ds = Files.newDirectoryStream(cf)) {
             for (Path instance : ds) {
                 if (!Files.isDirectory(instance)) continue;
-                String mcVer = readVersion(instance.resolve("instance.json"));
+                String mcVer = readJsonString(instance.resolve("instance.json"), "gameVersion");
                 out.add(new DetectedInstall(LauncherKind.CURSEFORGE, instance.resolve("mods"),
-                        "CurseForge: " + instance.getFileName() + (mcVer != null ? " (" + mcVer + ")" : "")));
+                        "CurseForge: " + instance.getFileName() + (mcVer != null ? " (" + mcVer + ")" : ""),
+                        mcVer));
             }
         } catch (IOException ignored) {}
         return out;
     }
 
     // ---- Modrinth ----
-    // Modrinth's current install layout uses ModrinthApp/profiles/ under
-    // %APPDATA%. Older versions used com.modrinth.theseus/profiles/.
 
     private List<DetectedInstall> detectModrinth() {
         List<DetectedInstall> out = new ArrayList<>();
@@ -93,9 +110,12 @@ public final class LauncherDetector {
             try (DirectoryStream<Path> ds = Files.newDirectoryStream(root)) {
                 for (Path profile : ds) {
                     if (!Files.isDirectory(profile)) continue;
-                    String mcVer = readVersion(profile.resolve("profile.json"));
+                    String mcVer = readJsonString(profile.resolve("profile.json"), "game_version");
+                    String name  = readJsonString(profile.resolve("profile.json"), "name");
+                    String shown = name != null ? name : profile.getFileName().toString();
                     out.add(new DetectedInstall(LauncherKind.MODRINTH, profile.resolve("mods"),
-                            "Modrinth: " + profile.getFileName() + (mcVer != null ? " (" + mcVer + ")" : "")));
+                            "Modrinth: " + shown + (mcVer != null ? " (" + mcVer + ")" : ""),
+                            mcVer));
                 }
             } catch (IOException ignored) {}
         }
@@ -111,7 +131,7 @@ public final class LauncherDetector {
         }
         if (Files.isDirectory(lunar)) {
             return List.of(new DetectedInstall(LauncherKind.LUNAR, null,
-                    "Lunar Client (no Fabric mod folder)"));
+                    "Lunar Client (no Fabric mod folder)", null));
         }
         return List.of();
     }
@@ -122,7 +142,7 @@ public final class LauncherDetector {
         Path badlion = Path.of(localAppData, "Badlion Client");
         if (Files.isDirectory(badlion)) {
             return List.of(new DetectedInstall(LauncherKind.BADLION, null,
-                    "Badlion Client (no Fabric mod folder)"));
+                    "Badlion Client (no Fabric mod folder)", null));
         }
         return List.of();
     }
@@ -134,13 +154,16 @@ public final class LauncherDetector {
         return v != null && !v.isEmpty() ? v : fallback;
     }
 
-    private static String readVersion(Path json) {
+    /**
+     * Reads a string field out of a JSON file. Tries multiple key names since
+     * CurseForge, Modrinth, and other launchers all use slightly different keys.
+     */
+    private static String readJsonString(Path json, String... keys) {
         if (json == null || !Files.exists(json)) return null;
         try {
             String text = Files.readString(json);
-            // Try both "gameVersion" (CurseForge) and "mc_version" (Modrinth).
-            for (String key : new String[]{"\"gameVersion\"", "\"mc_version\""}) {
-                int i = text.indexOf(key);
+            for (String key : keys) {
+                int i = text.indexOf("\"" + key + "\"");
                 if (i < 0) continue;
                 int colon = text.indexOf(':', i);
                 int q1   = text.indexOf('"', colon + 1);

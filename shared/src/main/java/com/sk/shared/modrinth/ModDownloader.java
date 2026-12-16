@@ -45,7 +45,7 @@ public final class ModDownloader {
         List<Result> results = new ArrayList<>();
         String mc = manifest.getMinecraftVersion();
 
-        for (ModEntry entry : manifest.getRequiredMods()) {
+        for (ModEntry entry : manifest.getAllMods()) {
             try {
                 Path f = downloadOne(entry, mc, modsDir);
                 results.add(new Result(entry, f, null));

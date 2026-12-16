@@ -60,4 +60,10 @@ public class ModpackManifest {
         if (mods == null) return List.of();
         return mods.stream().filter(ModEntry::isRequired).toList();
     }
+
+    /** All mods in the manifest, regardless of required flag. */
+    public List<ModEntry> getAllMods() {
+        if (mods == null) return List.of();
+        return mods;
+    }
 }
