@@ -1,6 +1,8 @@
 package com.sk.installer.inject;
 
 import com.sk.installer.detect.DetectedInstall;
+import com.sk.installer.detect.LauncherKind;
+import com.sk.installer.install.FabricBootstrapper;
 import com.sk.shared.manifest.ModpackManifest;
 import com.sk.shared.modrinth.ModDownloader;
 import com.sk.shared.modrinth.ModDownloader.Result;
@@ -71,6 +73,26 @@ public final class ModInjector {
             Files.copy(r.file, dest, StandardCopyOption.REPLACE_EXISTING);
             copied.add(dest);
         }
+
+        // For vanilla .minecraft installs, install Fabric loader too - otherwise
+        // the mods we just dropped will never load. Modrinth handles Fabric
+        // itself when the user first launches the profile, so we skip it there.
+        if (target.kind == LauncherKind.VANILLA) {
+            try {
+                Files.createDirectories(target.modsDir);
+                Path mcRoot = target.modsDir.getParent();
+                if (mcRoot != null && !FabricBootstrapper.isFabricInstalled(mcRoot)) {
+                    FabricBootstrapper.installFabric(mcRoot,
+                            manifest.getMinecraftVersion(),
+                            manifest.getFabricLoader());
+                }
+            } catch (Exception ex) {
+                return new Report(target, resolved, copied,
+                        "Mods installed but Fabric loader install failed: "
+                                + ex.getMessage() + ". Run the Fabric installer manually.");
+            }
+        }
+
         return new Report(target, resolved, copied, null);
     }
 }

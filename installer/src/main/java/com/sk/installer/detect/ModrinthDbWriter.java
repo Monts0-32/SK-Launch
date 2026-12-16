@@ -4,22 +4,24 @@ import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.sql.Connection;
+import java.sql.DatabaseMetaData;
 import java.sql.DriverManager;
 import java.sql.PreparedStatement;
+import java.sql.ResultSet;
 import java.time.Instant;
+import java.util.ArrayList;
+import java.util.List;
 import java.util.UUID;
 
 /**
- * Writes a new Modrinth profile directly into the Modrinth app's SQLite DB
- * (the app's source of truth). Falls back gracefully if the DB isn't there
- * or the schema has changed - the caller can then write the JSON file and
- * let Modrinth pick it up on its next start.
+ * Writes a new Modrinth profile directly into the Modrinth app's SQLite DB.
+ * Introspects the actual {@code profiles} table schema at runtime so the
+ * INSERT adapts to whatever column layout Modrinth is currently using.
  */
 public final class ModrinthDbWriter {
 
     private ModrinthDbWriter() {}
 
-    /** Path to Modrinth's app.db on this system, or null if not found. */
     public static Path findDb() {
         String appData = System.getenv("APPDATA");
         if (appData == null) return null;
@@ -34,10 +36,9 @@ public final class ModrinthDbWriter {
     }
 
     /**
-     * Inserts a profile record into Modrinth's profiles table. Schema is
-     * inferred from the Modrinth App's code (theseus-core/src/db/models.rs).
-     * If the schema has changed in a newer Modrinth version, this may fail
-     * - the caller should fall back to writing the JSON file.
+     * Inserts a profile row into Modrinth's profiles table.
+     * Adapts to the actual columns present - we only insert into columns we
+     * know about and skip unknown ones.
      *
      * @return the new profile id (UUID string) on success.
      */
@@ -51,43 +52,61 @@ public final class ModrinthDbWriter {
         String id = UUID.randomUUID().toString();
         String created = Instant.now().toString();
 
-        // Make sure Modrinth isn't running - it holds an exclusive lock on app.db.
-        // (We can't detect this, but if it fails with SQLITE_BUSY the caller should warn the user.)
-
         try (Connection conn = DriverManager.getConnection("jdbc:sqlite:" + dbPath)) {
-            // Try the modern schema first.
-            String[] insertAttempts = new String[] {
-                // Modern Modrinth (>=2024): 'path' column added, 'created' is integer epoch
-                "INSERT INTO profiles (id, name, game_version, loader, loader_version, created, path) VALUES (?, ?, ?, ?, ?, ?, ?)",
-                // Older: no path column
-                "INSERT INTO profiles (id, name, game_version, loader, loader_version, created) VALUES (?, ?, ?, ?, ?, ?)",
-            };
-            Object[][] params = new Object[][] {
-                {id, name, gameVersion, loader, loaderVersion, created, ""},
-                {id, name, gameVersion, loader, loaderVersion, created},
-            };
-
-            java.sql.Statement probe = conn.createStatement();
-            boolean hasPath = false;
-            try {
-                java.sql.ResultSet rs = probe.executeQuery(
-                        "SELECT path FROM profiles LIMIT 1");
-                hasPath = true;
-                rs.close();
-            } catch (Exception ignored) {
-                hasPath = false;
+            // Discover actual columns of the profiles table.
+            List<String> cols = new ArrayList<>();
+            DatabaseMetaData meta = conn.getMetaData();
+            try (ResultSet rs = meta.getColumns(null, null, "profiles", null)) {
+                while (rs.next()) {
+                    cols.add(rs.getString("COLUMN_NAME").toLowerCase());
+                }
             }
-            probe.close();
+            if (cols.isEmpty()) {
+                throw new IOException("No 'profiles' table found in Modrinth's app.db. "
+                        + "Has Modrinth been run at least once on this machine?");
+            }
 
-            String sql = hasPath ? insertAttempts[0] : insertAttempts[1];
-            try (PreparedStatement ps = conn.prepareStatement(sql)) {
-                Object[] p = hasPath ? params[0] : params[1];
-                for (int i = 0; i < p.length; i++) ps.setObject(i + 1, p[i]);
+            // Build the INSERT dynamically based on columns that actually exist.
+            StringBuilder sql = new StringBuilder("INSERT INTO profiles (");
+            StringBuilder placeholders = new StringBuilder("?");
+            List<Object> params = new ArrayList<>();
+            boolean first = true;
+            for (String col : cols) {
+                Object value = valueFor(col, id, name, gameVersion, loader, loaderVersion, created);
+                if (value == null) continue;
+                if (!first) { sql.append(", "); placeholders.append(", "); }
+                sql.append(col);
+                placeholders.append("?");
+                params.add(value);
+                first = false;
+            }
+            sql.append(") VALUES (").append(placeholders).append(")");
+
+            try (PreparedStatement ps = conn.prepareStatement(sql.toString())) {
+                for (int i = 0; i < params.size(); i++) ps.setObject(i + 1, params.get(i));
                 ps.executeUpdate();
             }
         } catch (java.sql.SQLException e) {
-            throw new IOException("Failed to insert profile into Modrinth DB: " + e.getMessage(), e);
+            throw new IOException("Failed to insert profile into Modrinth DB: "
+                    + e.getMessage() + " (SQLState=" + e.getSQLState() + ")", e);
         }
         return id;
+    }
+
+    /** Maps a known column name to the value we want to insert. */
+    private static Object valueFor(String col, String id, String name, String mc,
+                                    String loader, String loaderVersion, String created) {
+        return switch (col.toLowerCase()) {
+            case "id"              -> id;
+            case "name"            -> name;
+            case "game_version"    -> mc;
+            case "loader"          -> loader;
+            case "loader_version"  -> loaderVersion;
+            case "created"         -> created;
+            case "icon_path"       -> "";
+            case "notes"           -> "Created by SK Mod Installer";
+            // Skip columns we don't recognise - lets us survive schema changes.
+            default                -> null;
+        };
     }
 }

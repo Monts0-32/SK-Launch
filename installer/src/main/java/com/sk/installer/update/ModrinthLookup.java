@@ -25,10 +25,31 @@ public final class ModrinthLookup {
 
     private ModrinthLookup() {}
 
-    /** Returns the latest Modrinth version for the given project + MC version, or null. */
-    public static String latestVersion(String slug, String gameVersion) throws IOException {
-        return ModrinthApi.resolveDownloadUrl(slug, gameVersion, "fabric")
-                .equals("") ? null : slug;
+    /** Returns the latest Modrinth version NUMBER for the project + MC version, or null. */
+    public static String latestVersionNumber(String slug, String gameVersion) {
+        try {
+            HttpRequest req = HttpRequest.newBuilder(URI.create(
+                    "https://api.modrinth.com/v2/project/" + slug
+                            + "/version?loaders=fabric&game_versions=" + gameVersion))
+                    .timeout(Duration.ofSeconds(10))
+                    .header("User-Agent", UA)
+                    .GET().build();
+            HttpResponse<String> r = HTTP.send(req, HttpResponse.BodyHandlers.ofString());
+            if (r.statusCode() / 100 != 2 || r.body().isBlank()) return null;
+            // Response is a JSON array. The first element is the newest version.
+            String body = r.body();
+            int arrStart = body.indexOf('[');
+            int objStart = body.indexOf('{', arrStart);
+            if (objStart < 0) return null;
+            int v = body.indexOf("\"version_number\"", objStart);
+            if (v < 0) return null;
+            int colon = body.indexOf(':', v);
+            int q1 = body.indexOf('"', colon + 1);
+            int q2 = body.indexOf('"', q1 + 1);
+            return q1 < 0 || q2 < 0 ? null : body.substring(q1 + 1, q2);
+        } catch (Exception e) {
+            return null;
+        }
     }
 
     /**

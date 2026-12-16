@@ -810,10 +810,10 @@ public class InstallerApp extends Application {
             String mc = manifest.getMinecraftVersion();
             for (InstalledMod mod : mods) {
                 try {
-                    String latest = com.sk.shared.modrinth.ModrinthApi
-                            .resolveDownloadUrl(mod.slug, mc, "fabric");
-                    String installed = mod.jarFile.getFileName().toString();
-                    if (latest != null && !latest.endsWith(installed)) {
+                    String latest = ModrinthLookup.latestVersionNumber(mod.slug, mc);
+                    if (latest != null && !latest.equalsIgnoreCase(mod.installedVersion)
+                            && !latest.isEmpty() && !"?".equals(mod.installedVersion)) {
+                        mod.latestVersion = latest;
                         mod.updateAvailable = true;
                     }
                 } catch (Exception ignored) {}
@@ -824,7 +824,7 @@ public class InstallerApp extends Application {
                             && arr[0] instanceof InstalledMod m && m.updateAvailable) {
                         Label badge = (Label) arr[1];
                         Button btn  = (Button) arr[2];
-                        badge.setText("Update available");
+                        badge.setText("Update available  (latest: " + m.latestVersion + ")");
                         btn.setDisable(false);
                     }
                 }
