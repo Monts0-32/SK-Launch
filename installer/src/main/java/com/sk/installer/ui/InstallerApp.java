@@ -261,13 +261,14 @@ public class InstallerApp extends Application {
                         rep = new Report(t, List.of(), List.of(), ex.getMessage());
                     }
                     final int cardIdx = detected.indexOf(t);
-                    final String line = rep.ok()
-                            ? "✓  " + t.label + " (" + rep.copiedFiles.size() + " mods)"
-                            : "✗  " + t.label + " - " + rep.error;
+                    final Report finalRep = rep;
+                    final String line = finalRep.ok()
+                            ? "✓  " + t.label + " (" + finalRep.copiedFiles.size() + " mods)"
+                            : "✗  " + t.label + " - " + finalRep.error;
                     Platform.runLater(() -> {
                         if (cardIdx >= 0 && cardIdx < statusLabels.size()) {
-                            statusLabels.get(cardIdx).setText(rep.ok() ? "done" : "failed");
-                            statusLabels.get(cardIdx).setTextFill(rep.ok()
+                            statusLabels.get(cardIdx).setText(finalRep.ok() ? "done" : "failed");
+                            statusLabels.get(cardIdx).setTextFill(finalRep.ok()
                                     ? Color.web("#22c55e") : Color.web("#b91c1c"));
                         }
                     });
