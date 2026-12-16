@@ -2,6 +2,7 @@ package com.sk.installer.ui;
 
 import com.sk.installer.detect.DetectedInstall;
 import com.sk.installer.detect.LauncherDetector;
+import com.sk.installer.detect.LauncherKind;
 import com.sk.installer.inject.ModInjector;
 import com.sk.installer.inject.ModInjector.Report;
 import com.sk.shared.manifest.ManifestLoader;
