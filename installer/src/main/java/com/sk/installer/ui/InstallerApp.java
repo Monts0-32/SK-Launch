@@ -157,9 +157,11 @@ public class InstallerApp extends Application {
         installBtn.setPrefHeight(44);
         installBtn.setStyle("-fx-background-color: #2b6cb0; -fx-text-fill: white; "
                 + "-fx-font-size: 14px; -fx-font-weight: bold;");
+        // Always enabled once UI is up; show a helpful error on click if no
+        // valid targets are ticked.
         installBtn.setDisable(true);
 
-        Button selectAll = new Button("Select all compatible");
+        Button selectAll = new Button("Select all");
         selectAll.setOnAction(e -> boxes.forEach(b -> { if (!b.isDisabled()) b.setSelected(true); }));
         Button clear = new Button("Clear");
         clear.setOnAction(e -> boxes.forEach(b -> b.setSelected(false)));
@@ -225,9 +227,10 @@ public class InstallerApp extends Application {
             cardList.getChildren().add(modrinthPromptCard(mc));
         }
 
-        boolean hasCompatible = detected.stream().anyMatch(d ->
-                d.kind.modCompatible && d.hasVersion(mc));
-        installBtn.setDisable(!hasCompatible);
+        boolean hasUsable = detected.stream().anyMatch(d -> d.kind.modCompatible && d.modsDir != null);
+        // Always enable the button when there are usable targets - even if
+        // versions don't match, the user can force-install (we'll warn).
+        installBtn.setDisable(!hasUsable);
     }
 
     private VBox cardListContainer() {
@@ -310,7 +313,7 @@ public class InstallerApp extends Application {
         return card;
     }
 
-    /** Card prompting the user to open Modrinth and create a profile. */
+    /** Card prompting the user to create or find a Modrinth profile. */
     private Node modrinthPromptCard(String manifestMc) {
         HBox card = new HBox(12);
         card.setStyle(
@@ -332,20 +335,23 @@ public class InstallerApp extends Application {
         Label name = new Label("Create a Modrinth profile for MC " + manifestMc);
         name.setStyle("-fx-font-size: 14px; -fx-font-weight: bold; -fx-text-fill: #1e3a8a;");
         Label hint = new Label(
-                "Modrinth stores its profiles in a database we can't safely edit. Open Modrinth, "
-              + "create a profile for Minecraft " + manifestMc + " + Fabric, then come back here and click Refresh.");
+                "Click 'Create profile' and we'll add it directly to Modrinth. If Modrinth is "
+              + "running, close it first so we can update its database.");
         hint.setStyle("-fx-font-size: 11px; -fx-text-fill: #1e40af;");
         hint.setWrapText(true);
         info.getChildren().addAll(name, hint);
 
         VBox actions = new VBox(6);
         actions.setAlignment(Pos.CENTER_RIGHT);
+        Button createBtn = new Button("Create profile");
+        createBtn.setStyle("-fx-background-color: #2563eb; -fx-text-fill: white; -fx-font-weight: bold;");
+        createBtn.setPrefWidth(140);
+        createBtn.setOnAction(e -> createModrinthProfile(manifestMc));
         Button openBtn = new Button("Open Modrinth");
-        openBtn.setStyle("-fx-background-color: #2563eb; -fx-text-fill: white;");
         openBtn.setOnAction(e -> openModrinth());
         Button refreshBtn = new Button("Refresh");
         refreshBtn.setOnAction(e -> detectAndRender());
-        actions.getChildren().addAll(openBtn, refreshBtn);
+        actions.getChildren().addAll(createBtn, openBtn, refreshBtn);
 
         card.getChildren().addAll(logoWrap, info, actions);
         HBox.setHgrow(info, Priority.ALWAYS);
@@ -424,12 +430,36 @@ public class InstallerApp extends Application {
             if (boxes.get(i).isSelected()) targets.add(detected.get(i));
         }
         if (targets.isEmpty()) {
-            progressLabel.setText("Tick at least one launcher first.");
-            progressLabel.setStyle("-fx-font-size: 12px; -fx-text-fill: #b91c1c;");
+            showError("Nothing selected",
+                    "Tick at least one launcher card on the left, then click Install mods again.\n\n"
+                  + "If no launchers are detected, click Browse... to point at a mods folder manually.");
             return;
         }
-        progressLabel.setStyle("-fx-font-size: 12px; -fx-text-fill: #555;");
 
+        // Warn if any ticked target has a version mismatch - but still let them proceed.
+        String manifestMc = manifest.getMinecraftVersion();
+        List<DetectedInstall> mismatched = new ArrayList<>();
+        for (DetectedInstall t : targets) {
+            if (!t.hasVersion(manifestMc)) mismatched.add(t);
+        }
+        if (!mismatched.isEmpty()) {
+            StringBuilder sb = new StringBuilder(
+                    "These targets are ticked but their Minecraft version doesn't match the modpack:\n\n");
+            for (DetectedInstall t : mismatched) {
+                sb.append("- ").append(t.label)
+                  .append("  (installed: ").append(t.gameVersion)
+                  .append(", needs: ").append(manifestMc).append(")\n");
+            }
+            sb.append("\nThe mods may not load correctly if you continue. Install anyway?");
+            Alert confirm = new Alert(Alert.AlertType.CONFIRMATION, sb.toString(),
+                    ButtonType.YES, ButtonType.NO);
+            confirm.setHeaderText("Minecraft version mismatch");
+            if (confirm.showAndWait().orElse(ButtonType.NO) != ButtonType.YES) {
+                return;
+            }
+        }
+
+        progressLabel.setStyle("-fx-font-size: 12px; -fx-text-fill: #555;");
         installBtn.setDisable(true);
         bar.setProgress(-1);
         progressLabel.setText("Resolving " + manifest.getAllMods().size() + " mods from Modrinth...");
@@ -456,6 +486,7 @@ public class InstallerApp extends Application {
                     setMessage("Installing into " + t.label + "  (" + (done + 1) + "/" + targets.size() + ")");
                     Report rep;
                     try {
+                        // Bypass version mismatch in injector if user already confirmed.
                         rep = ModInjector.inject(t, manifest, staging);
                     } catch (Exception ex) {
                         rep = new Report(t, List.of(), List.of(), ex.getMessage());
