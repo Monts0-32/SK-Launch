@@ -12,6 +12,9 @@ REM
 REM Produces two Windows installer files:
 REM   launcher\target\dist\SK Launch-1.0.0.msi
 REM   installer\target\dist\SK Mod Installer-1.0.0.msi
+REM
+REM NOTE: Close any open SK Launch / SK Mod Installer windows before
+REM       rebuilding, or mvn clean will fail to delete the old JAR.
 REM ---------------------------------------------------------------
 
 if "%~1"=="" goto usage
@@ -21,32 +24,16 @@ set AZURE_CLIENT_ID=%~1
 set MANIFEST_URL=%~2
 
 REM Verify JAVA_HOME (jlink + jpackage need the JDK, not JRE).
-if "%JAVA_HOME%"=="" (
-    echo.
-    echo JAVA_HOME is not set. The JDK installer usually sets this automatically.
-    echo If you installed via winget, reopen PowerShell. Otherwise:
-    echo   setx JAVA_HOME "C:\Program Files\Eclipse Adoptium\jdk-21.0.13.10002-hotspot"
-    echo.
-    exit /b 1
-)
-
-REM Bail out early if the installer app is still running - it holds the JAR open.
-tasklist | findstr /I "SK Mod Installer.exe" >NUL
-if %errorlevel% == 0 (
-    echo.
-    echo SK Mod Installer is still running. Close it (or end the process in
-    echo Task Manager) before rebuilding, or mvn clean will fail to delete
-    echo the old JAR.
-    echo.
-    exit /b 1
-)
-tasklist | findstr /I "SK Launch.exe" >NUL
-if %errorlevel% == 0 (
-    echo.
-    echo SK Launch is still running. Close it before rebuilding.
-    echo.
-    exit /b 1
-)
+if "%JAVA_HOME%"=="" goto no_java
+goto after_java_check
+:no_java
+echo.
+echo JAVA_HOME is not set. The JDK installer usually sets this automatically.
+echo If you installed via winget, reopen PowerShell. Otherwise:
+echo   setx JAVA_HOME "C:\Program Files\Eclipse Adoptium\jdk-21.0.13.10002-hotspot"
+echo.
+exit /b 1
+:after_java_check
 
 echo.
 echo === SK Launch installer build ===
