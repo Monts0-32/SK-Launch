@@ -35,6 +35,22 @@ echo.
 exit /b 1
 :after_java_check
 
+REM Block the build if a previously-installed SK app is still running - it
+REM holds the JAR open and mvn clean will fail to delete it. PowerShell is
+REM the most reliable way to check; .bat errorlevel arithmetic is fragile.
+powershell -NoProfile -Command "Get-Process -ErrorAction SilentlyContinue | Where-Object { $_.Name -match '^(SK Launch|SK Mod Installer|java)$' -and ($_.Path -like '*SK Launch*' -or $_.Path -like '*SK Mod Installer*' -or $_.MainModule.FileName -like '*target\sk-*') } | Select-Object -ExpandProperty Name" > "%TEMP%\sk_running.txt" 2>NUL
+for /f %%i in ("%TEMP%\sk_running.txt") do set "SK_RUNNING=%%~i"
+if defined SK_RUNNING (
+    echo.
+    echo A previously-installed SK app is still running: %SK_RUNNING%
+    echo Close it (or end the process in Task Manager) before rebuilding.
+    echo Otherwise mvn clean will fail to delete the old JAR.
+    echo.
+    del "%TEMP%\sk_running.txt" >NUL 2>NUL
+    exit /b 1
+)
+del "%TEMP%\sk_running.txt" >NUL 2>NUL
+
 echo.
 echo === SK Launch installer build ===
 echo   Azure client id : %AZURE_CLIENT_ID%
