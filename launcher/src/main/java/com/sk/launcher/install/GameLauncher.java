@@ -40,7 +40,8 @@ public final class GameLauncher {
         // all downloaded libs (Minecraft + Fabric + transitive)
         if (Files.exists(p.librariesDir)) {
             try (var stream = Files.walk(p.librariesDir)) {
-                stream.filter(f -> f.toString().endsWith(".jar")).forEach(classpath::add);
+                stream.filter(f -> f.toString().endsWith(".jar"))
+                      .forEach(f -> classpath.add(f.toString()));
             }
         }
         // dedupe while preserving order
