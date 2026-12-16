@@ -55,10 +55,7 @@ public final class FabricBootstrapper {
             return null;   // already installed, skip
         }
 
-        Path installer = com.sk.shared.util.HttpUtil.download(
-                "https://maven.fabricmc.net/net/fabricmc/fabric-installer/"
-                        + loaderVersion + "/fabric-installer-" + loaderVersion + ".jar",
-                Files.createTempFile("fabric-installer-", ".jar"));
+        Path installer = downloadInstallerWithFallback(loaderVersion);
 
         String javaHome = System.getProperty("java.home");
         boolean windows = System.getProperty("os.name").toLowerCase().contains("win");
@@ -92,5 +89,34 @@ public final class FabricBootstrapper {
                     + "\n--- end ---\nFull log: " + logFile);
         }
         return logFile;
+    }
+
+    /**
+     * Tries the Maven URL first, then GitHub releases. Throws with a clear
+     * message that includes the URL we tried last if both fail.
+     */
+    private static Path downloadInstallerWithFallback(String loaderVersion) throws IOException {
+        java.nio.file.Path tmp = Files.createTempFile("fabric-installer-", ".jar");
+        String[] urls = new String[] {
+                "https://maven.fabricmc.net/net/fabricmc/fabric-installer/"
+                        + loaderVersion + "/fabric-installer-" + loaderVersion + ".jar",
+                "https://github.com/FabricMC/fabric-installer/releases/download/"
+                        + loaderVersion + "/fabric-installer-" + loaderVersion + ".jar",
+        };
+        IOException last = null;
+        for (String url : urls) {
+            try {
+                return com.sk.shared.util.HttpUtil.download(url, tmp);
+            } catch (IOException e) {
+                last = e;
+                // try next URL
+            }
+        }
+        throw new IOException(
+                "Could not download the Fabric installer from any source. Tried:\n"
+              + "  - " + urls[0] + "\n"
+              + "  - " + urls[1] + "\n"
+              + "Check that version " + loaderVersion + " exists and that your internet is up.\n"
+              + "Last error: " + (last != null ? last.getMessage() : "unknown"));
     }
 }
