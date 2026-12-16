@@ -381,6 +381,23 @@ public class InstallerApp extends Application {
         }
     }
 
+    private void createModrinthProfile(String mc) {
+        try {
+            DetectedInstall newProfile = com.sk.installer.detect.ModrinthProfileCreator.create(
+                    manifest.getName(), mc, manifest.getFabricLoader());
+            detected.add(newProfile);
+            detectAndRender();
+            progressLabel.setText("Created profile: " + newProfile.label);
+            progressLabel.setStyle("-fx-font-size: 12px; -fx-text-fill: #16a34a;");
+        } catch (Exception ex) {
+            showError("Couldn't create profile",
+                    "Failed to create the Modrinth profile.\n\n"
+                  + "If Modrinth is currently running, close it first (it locks app.db), "
+                  + "then click Create profile again.\n\n"
+                  + "Details: " + ex.getMessage());
+        }
+    }
+
     private Node emptyStateCard() {
         VBox card = new VBox(10);
         card.setStyle(
