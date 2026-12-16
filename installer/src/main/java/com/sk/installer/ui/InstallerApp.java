@@ -142,34 +142,35 @@ public class InstallerApp extends Application {
     private Node cardFor(DetectedInstall d) {
         HBox card = new HBox(14);
         boolean ok = d.kind.modCompatible;
-        String bg = ok ? "#ffffff" : "#f7f7f9";
-        String border = ok ? "#cbd5e1" : "#e2e8f0";
         card.setStyle(
-            "-fx-background-color: " + bg + ";" +
-            "-fx-border-color: " + border + ";" +
-            "-fx-border-radius: 8;" +
-            "-fx-background-radius: 8;" +
-            "-fx-padding: 14;"
+            "-fx-background-color: " + (ok ? "#ffffff" : "#f7f7f9") + ";"
+          + "-fx-border-color: "    + (ok ? "#cbd5e1" : "#e2e8f0") + ";"
+          + "-fx-border-radius: 8;"
+          + "-fx-background-radius: 8;"
+          + "-fx-padding: 14;"
         );
         card.setAlignment(Pos.CENTER_LEFT);
 
-        // Big icon-style indicator on the left
-        Label icon = new Label(ok ? "✓" : "⚠");
-        icon.setFont(Font.font("System", FontWeight.BOLD, 22));
-        icon.setTextFill(ok ? Color.web("#22c55e") : Color.web("#f59e0b"));
-        icon.setPrefWidth(28);
-        icon.setAlignment(Pos.CENTER);
+        // Left: dot indicator (avoids unicode-render issues on some systems)
+        Label dot = new Label(ok ? "●" : "▲");
+        dot.setMinWidth(28);
+        dot.setPrefWidth(28);
+        dot.setAlignment(Pos.CENTER);
+        dot.setStyle(
+            "-fx-font-size: 18px;"
+          + "-fx-font-weight: bold;"
+          + "-fx-text-fill: " + (ok ? "#22c55e" : "#f59e0b") + ";"
+        );
 
         // Center: name + path
         VBox info = new VBox(3);
-        Label name = new Label(d.label);
-        name.setFont(Font.font("System", FontWeight.BOLD, 14));
+        info.setMinWidth(200);
+        Label name = new Label(d.label != null ? d.label : "?");
+        name.setStyle("-fx-font-size: 14px; -fx-font-weight: bold; -fx-text-fill: #111827;");
         Label path = new Label(d.modsDir != null ? d.modsDir.toString() : "(no mods folder)");
-        path.setFont(Font.font("Consolas", 11));
-        path.setTextFill(Color.web("#6b7280"));
+        path.setStyle("-fx-font-size: 11px; -fx-text-fill: #6b7280;");
         path.setWrapText(true);
         info.getChildren().addAll(name, path);
-        HBox.setHgrow(info, Priority.ALWAYS);
 
         // Right: checkbox + per-card status label
         VBox right = new VBox(4);
@@ -187,16 +188,16 @@ public class InstallerApp extends Application {
             cb.setTooltip(new Tooltip(reason));
         }
         Label status = new Label("");
-        status.setFont(Font.font("System", 10));
-        status.setTextFill(Color.web("#6b7280"));
         status.setMinWidth(80);
         status.setAlignment(Pos.CENTER_RIGHT);
+        status.setStyle("-fx-font-size: 10px; -fx-text-fill: #6b7280;");
         right.getChildren().addAll(cb, status);
 
         boxes.add(cb);
         statusLabels.add(status);
 
-        card.getChildren().addAll(icon, info, right);
+        card.getChildren().addAll(dot, info, right);
+        HBox.setHgrow(info, Priority.ALWAYS);
         return card;
     }
 
