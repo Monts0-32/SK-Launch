@@ -67,7 +67,7 @@ public final class FabricBootstrapper {
                 "-noprofile"                  // don't create a launcher profile - we install directly
         );
         pb.redirectErrorStream(true);
-        pb.redirectOutput(ProcessBuilder.Redirect.appendTo(logFile));
+        pb.redirectOutput(ProcessBuilder.Redirect.appendTo(logFile.toFile()));
         pb.directory(mcDir.toFile());
 
         Process p = pb.start();
