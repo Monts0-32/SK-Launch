@@ -99,7 +99,7 @@
                     <appVersion>${sk.app.version}</appVersion>
                     <name>${sk.app.name}</name>
                     <vendor>SK Server</vendor>
-                    <type>msi</type>
+                    <type>MSI</type>
                     <destination>target/dist</destination>
                     <javaOptions>
                         <option>-Dsk.azure.clientId=${sk.azure.clientId}</option>
