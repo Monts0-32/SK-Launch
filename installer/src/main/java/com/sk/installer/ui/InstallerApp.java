@@ -445,12 +445,23 @@ public class InstallerApp extends Application {
 
     private void createModrinthProfile(String mc) {
         try {
-            DetectedInstall newProfile = com.sk.installer.detect.ModrinthProfileCreator.create(
+            ModrinthProfileCreator.Result result = ModrinthProfileCreator.create(
                     manifest.getName(), mc, manifest.getFabricLoader());
-            detected.add(newProfile);
+            detected.add(result.install);
             detectAndRender();
-            progressLabel.setText("Created profile: " + newProfile.label);
-            progressLabel.setStyle("-fx-font-size: 12px; -fx-text-fill: #16a34a;");
+
+            if (result.verified) {
+                progressLabel.setText("Created Modrinth profile '" + manifest.getName()
+                        + "' (in app.db + mods folder). Open Modrinth to see it.");
+            } else if (result.dbWritten) {
+                progressLabel.setText("Profile written to disk. SQLite said success but "
+                        + "the row isn't visible - close and reopen Modrinth.");
+            } else {
+                progressLabel.setText("Profile folder created. Couldn't register in Modrinth's DB: "
+                        + (result.sqliteError != null ? result.sqliteError : "unknown"));
+            }
+            progressLabel.setStyle("-fx-font-size: 12px; -fx-text-fill: " +
+                    (result.verified ? "#16a34a;" : "#b91c1c;"));
         } catch (Exception ex) {
             showError("Couldn't create profile",
                     "Failed to create the Modrinth profile.\n\n"

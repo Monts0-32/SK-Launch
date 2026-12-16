@@ -109,4 +109,21 @@ public final class ModrinthDbWriter {
             default                -> null;
         };
     }
+
+    /**
+     * Verifies a profile row exists in the profiles table by id.
+     * Returns false if the DB is missing or the row isn't there.
+     */
+    public static boolean profileExists(Path dbPath, String id) {
+        if (dbPath == null || !Files.isRegularFile(dbPath)) return false;
+        try (Connection conn = DriverManager.getConnection("jdbc:sqlite:" + dbPath);
+             var ps = conn.prepareStatement("SELECT 1 FROM profiles WHERE id = ?")) {
+            ps.setString(1, id);
+            try (var rs = ps.executeQuery()) {
+                return rs.next();
+            }
+        } catch (Exception e) {
+            return false;
+        }
+    }
 }

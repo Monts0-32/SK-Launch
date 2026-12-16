@@ -22,7 +22,11 @@ public final class ModrinthProfileCreator {
 
     private ModrinthProfileCreator() {}
 
-    public static DetectedInstall create(String name, String gameVersion, String loaderVersion)
+    /**
+     * @return a {@link Result} describing what was created and how confident
+     *         we are that Modrinth will see it.
+     */
+    public static Result create(String name, String gameVersion, String loaderVersion)
             throws IOException {
         String id = UUID.randomUUID().toString();
         Path appData = Path.of(System.getenv("APPDATA"));
@@ -31,26 +35,68 @@ public final class ModrinthProfileCreator {
         Path profileDir = profilesRoot.resolve(id);
         Files.createDirectories(profileDir.resolve("mods"));
 
-        // Write profile.json (always, even if DB write fails - Modrinth reads it
-        // on first scan if the DB is missing this id).
+        // Write profile.json (always, even if DB write fails).
         writeProfileJson(profileDir, id, name, gameVersion, loaderVersion);
 
-        // Try to insert into SQLite. Non-fatal on failure.
+        // Try to insert into Modrinth's SQLite DB.
         String sqliteError = null;
+        boolean dbWritten = false;
         Path db = ModrinthDbWriter.findDb();
         if (db != null) {
             try {
                 ModrinthDbWriter.insertProfile(db, name, gameVersion, "fabric", loaderVersion);
+                dbWritten = true;
             } catch (Exception ex) {
                 sqliteError = ex.getMessage();
             }
+        } else {
+            sqliteError = "Modrinth app.db not found - install Modrinth once first.";
         }
 
-        return new DetectedInstall(
+        // Verify our row actually landed in SQLite (modrinth might've ignored us).
+        boolean verified = false;
+        if (dbWritten) {
+            verified = ModrinthDbWriter.profileExists(db, id);
+        }
+
+        String suffix;
+        if (verified) {
+            suffix = "";
+        } else if (dbWritten) {
+            suffix = " [DB write claimed but row not visible - restart Modrinth]";
+        } else if (sqliteError != null) {
+            // Trim long error for the label
+            String shortErr = sqliteError.length() > 60
+                    ? sqliteError.substring(0, 60) + "..." : sqliteError;
+            suffix = " [DB: " + shortErr + "]";
+        } else {
+            suffix = " [DB unavailable]";
+        }
+
+        DetectedInstall install = new DetectedInstall(
                 LauncherKind.MODRINTH,
                 profileDir.resolve("mods"),
-                "Modrinth: " + name + " (" + gameVersion + ", new)" + (sqliteError != null ? " [DB unavailable]" : ""),
+                "Modrinth: " + name + " (" + gameVersion + ")" + suffix,
                 gameVersion);
+
+        return new Result(install, profileDir, dbWritten, verified, sqliteError);
+    }
+
+    public static final class Result {
+        public final DetectedInstall install;
+        public final Path profileDir;
+        public final boolean dbWritten;
+        public final boolean verified;
+        public final String sqliteError;
+
+        public Result(DetectedInstall install, Path profileDir, boolean dbWritten,
+                     boolean verified, String sqliteError) {
+            this.install = install;
+            this.profileDir = profileDir;
+            this.dbWritten = dbWritten;
+            this.verified = verified;
+            this.sqliteError = sqliteError;
+        }
     }
 
     private static void writeProfileJson(Path profileDir, String id, String name,

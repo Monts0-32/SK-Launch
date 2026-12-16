@@ -35,6 +35,15 @@ public final class FabricBootstrapper {
      * Runs the Fabric installer in headless mode. The installer is a small
      * JAR we download from Fabric's Maven, then invoke with {@code java -jar}.
      *
+     * Valid CLI flags for fabric-installer.jar (verified against the current
+     * installer source on github.com/FabricMC/fabric-installer):
+     *   client|server
+     *   -dir <DIR>
+     *   -mcversion <VER>
+     *   -loader <VER>
+     *   -profile <NAME>      (optional; the installer always creates a profile)
+     *   -snapshot
+     *
      * @param mcDir          vanilla .minecraft directory (or any empty mcDir)
      * @param mcVersion      manifest Minecraft version (e.g. "1.20.1")
      * @param loaderVersion  Fabric loader version (e.g. "0.15.11")
@@ -63,8 +72,7 @@ public final class FabricBootstrapper {
                 "client",
                 "-dir", mcDir.toAbsolutePath().toString(),
                 "-mcversion", mcVersion,
-                "-loader", loaderVersion,
-                "-noprofile"                  // don't create a launcher profile - we install directly
+                "-loader", loaderVersion
         );
         pb.redirectErrorStream(true);
         pb.redirectOutput(ProcessBuilder.Redirect.appendTo(logFile.toFile()));
@@ -76,8 +84,12 @@ public final class FabricBootstrapper {
         try { Files.deleteIfExists(installer); } catch (IOException ignored) {}
 
         if (exit != 0) {
-            throw new IOException(
-                    "Fabric installer exited with code " + exit + ". See log: " + logFile);
+            // Read the log so the user can see what went wrong.
+            String log = "";
+            try { log = Files.readString(logFile); } catch (IOException ignored) {}
+            throw new IOException("Fabric installer exited with code " + exit
+                    + ".\n\n--- installer output ---\n" + log
+                    + "\n--- end ---\nFull log: " + logFile);
         }
         return logFile;
     }
