@@ -35,14 +35,26 @@ public final class LauncherDetector {
 
     private List<DetectedInstall> detectVanilla() {
         List<DetectedInstall> out = new ArrayList<>();
+        // Legacy launcher installs to %APPDATA%\.minecraft.
         Path mc = Path.of(appData, ".minecraft");
         if (Files.isDirectory(mc)) {
-            // .minecraft/mods is the mod folder
-            Path mods = mc.resolve("mods");
-            if (Files.isDirectory(mc)) {
-                out.add(new DetectedInstall(LauncherKind.VANILLA, mods,
-                        "Minecraft Launcher (" + mc + ")"));
-            }
+            out.add(new DetectedInstall(LauncherKind.VANILLA, mc.resolve("mods"),
+                    "Minecraft Launcher (.minecraft)"));
+        }
+        // Modern launcher (Microsoft Store) installs to
+        // %LOCALAPPDATA%\Packages\Microsoft.4297127A2FCB5F8_*\LocalCache\Roaming\.minecraft
+        // The package suffix varies, so we glob for it.
+        Path packages = Path.of(localAppData, "Packages");
+        if (Files.isDirectory(packages)) {
+            try (DirectoryStream<Path> ds = Files.newDirectoryStream(packages, "Microsoft.4297127A2FCB5F8*")) {
+                for (Path pkg : ds) {
+                    Path modern = pkg.resolve("LocalCache").resolve("Roaming").resolve(".minecraft");
+                    if (Files.isDirectory(modern)) {
+                        out.add(new DetectedInstall(LauncherKind.VANILLA, modern.resolve("mods"),
+                                "Minecraft Launcher (Microsoft Store)"));
+                    }
+                }
+            } catch (IOException ignored) {}
         }
         return out;
     }
@@ -56,32 +68,37 @@ public final class LauncherDetector {
         try (DirectoryStream<Path> ds = Files.newDirectoryStream(cf)) {
             for (Path instance : ds) {
                 if (!Files.isDirectory(instance)) continue;
-                Path mods = instance.resolve("mods");
-                if (Files.isDirectory(instance)) {
-                    String mcVer = readVersion(instance.resolve("instance.json"));
-                    out.add(new DetectedInstall(LauncherKind.CURSEFORGE, mods,
-                            "CurseForge: " + instance.getFileName() + (mcVer != null ? " (" + mcVer + ")" : "")));
-                }
+                String mcVer = readVersion(instance.resolve("instance.json"));
+                out.add(new DetectedInstall(LauncherKind.CURSEFORGE, instance.resolve("mods"),
+                        "CurseForge: " + instance.getFileName() + (mcVer != null ? " (" + mcVer + ")" : "")));
             }
         } catch (IOException ignored) {}
         return out;
     }
 
     // ---- Modrinth ----
+    // Modrinth's current install layout uses ModrinthApp/profiles/ under
+    // %APPDATA%. Older versions used com.modrinth.theseus/profiles/.
 
     private List<DetectedInstall> detectModrinth() {
         List<DetectedInstall> out = new ArrayList<>();
-        Path root = Path.of(appData, "com.modrinth.theseus", "profiles");
-        if (!Files.isDirectory(root)) return out;
-        try (DirectoryStream<Path> ds = Files.newDirectoryStream(root)) {
-            for (Path profile : ds) {
-                if (!Files.isDirectory(profile)) continue;
-                Path mods = profile.resolve("mods");
-                String mcVer = readVersion(profile.resolve("profile.json"));
-                out.add(new DetectedInstall(LauncherKind.MODRINTH, mods,
-                        "Modrinth: " + profile.getFileName() + (mcVer != null ? " (" + mcVer + ")" : "")));
-            }
-        } catch (IOException ignored) {}
+        Path[] roots = new Path[] {
+                Path.of(appData, "ModrinthApp", "profiles"),
+                Path.of(appData, "com.modrinth.theseus", "profiles"),
+                Path.of(localAppData, "ModrinthApp", "profiles"),
+                Path.of(localAppData, "com.modrinth.theseus", "profiles"),
+        };
+        for (Path root : roots) {
+            if (!Files.isDirectory(root)) continue;
+            try (DirectoryStream<Path> ds = Files.newDirectoryStream(root)) {
+                for (Path profile : ds) {
+                    if (!Files.isDirectory(profile)) continue;
+                    String mcVer = readVersion(profile.resolve("profile.json"));
+                    out.add(new DetectedInstall(LauncherKind.MODRINTH, profile.resolve("mods"),
+                            "Modrinth: " + profile.getFileName() + (mcVer != null ? " (" + mcVer + ")" : "")));
+                }
+            } catch (IOException ignored) {}
+        }
         return out;
     }
 
@@ -93,8 +110,6 @@ public final class LauncherDetector {
             lunar = Path.of(appData, ".lunarclient");
         }
         if (Files.isDirectory(lunar)) {
-            // Lunar has no user-accessible mods folder; report it anyway so the
-            // CLI can explain to the player.
             return List.of(new DetectedInstall(LauncherKind.LUNAR, null,
                     "Lunar Client (no Fabric mod folder)"));
         }
@@ -122,16 +137,18 @@ public final class LauncherDetector {
     private static String readVersion(Path json) {
         if (json == null || !Files.exists(json)) return null;
         try {
-            // Lazy: don't pull Jackson here just for version sniffing. Use a regex.
             String text = Files.readString(json);
-            int i = text.indexOf("\"gameVersion\"");
-            if (i < 0) i = text.indexOf("\"mc_version\"");
-            if (i < 0) return null;
-            int colon = text.indexOf(':', i);
-            int q1   = text.indexOf('"', colon + 1);
-            int q2   = text.indexOf('"', q1 + 1);
-            if (q1 < 0 || q2 < 0) return null;
-            return text.substring(q1 + 1, q2);
+            // Try both "gameVersion" (CurseForge) and "mc_version" (Modrinth).
+            for (String key : new String[]{"\"gameVersion\"", "\"mc_version\""}) {
+                int i = text.indexOf(key);
+                if (i < 0) continue;
+                int colon = text.indexOf(':', i);
+                int q1   = text.indexOf('"', colon + 1);
+                int q2   = text.indexOf('"', q1 + 1);
+                if (q1 < 0 || q2 < 0) continue;
+                return text.substring(q1 + 1, q2);
+            }
+            return null;
         } catch (IOException ignored) { return null; }
     }
 }

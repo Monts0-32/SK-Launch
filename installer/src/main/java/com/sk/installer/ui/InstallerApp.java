@@ -16,6 +16,7 @@ import javafx.scene.Node;
 import javafx.scene.Scene;
 import javafx.scene.control.*;
 import javafx.scene.layout.*;
+import javafx.stage.DirectoryChooser;
 import javafx.scene.paint.Color;
 import javafx.scene.text.Font;
 import javafx.scene.text.FontWeight;
@@ -199,7 +200,7 @@ public class InstallerApp extends Application {
     }
 
     private Node emptyStateCard() {
-        VBox card = new VBox(8);
+        VBox card = new VBox(10);
         card.setStyle(
             "-fx-background-color: #ffffff;" +
             "-fx-border-color: #cbd5e1;" +
@@ -210,11 +211,46 @@ public class InstallerApp extends Application {
         Label l = new Label(
             "No Minecraft launchers were detected on this computer.\n\n"
           + "If you have CurseForge or Modrinth installed but they didn't show up,\n"
-          + "open them once so they create their folders, then run this installer again.");
+          + "open them once so they create their folders, then run this installer again.\n\n"
+          + "You can also point the installer at any mods folder manually:");
         l.setWrapText(true);
         l.setTextFill(Color.web("#374151"));
-        card.getChildren().add(l);
+
+        Button browse = new Button("Browse for mods folder...");
+        browse.setOnAction(e -> browseForFolder());
+
+        card.getChildren().addAll(l, browse);
         return card;
+    }
+
+    private void browseForFolder() {
+        DirectoryChooser dc = new DirectoryChooser();
+        dc.setTitle("Select your mods folder");
+        dc.setInitialDirectory(Path.of(System.getProperty("user.home")).toFile());
+        java.io.File chosen = dc.showDialog(stage);
+        if (chosen == null) return;
+        Path modsDir = chosen.toPath();
+        Path target = modsDir.getFileName().toString().equalsIgnoreCase("mods")
+                ? modsDir
+                : modsDir.resolve("mods");
+        DetectedInstall manual = new DetectedInstall(LauncherKind.VANILLA, target,
+                "Manual: " + modsDir.getFileName());
+        detected.add(manual);
+        refreshCardList();
+    }
+
+    private void refreshCardList() {
+        BorderPane root = (BorderPane) stage.getScene().getRoot();
+        ScrollPane scroll = (ScrollPane) root.getCenter();
+        VBox cardList = (VBox) scroll.getContent();
+        cardList.getChildren().clear();
+        boxes.clear();
+        statusLabels.clear();
+        for (DetectedInstall d : detected) {
+            cardList.getChildren().add(cardFor(d));
+        }
+        installBtn.setDisable(detected.isEmpty()
+                || detected.stream().noneMatch(d -> d.kind.modCompatible));
     }
 
     private void startInstall() {
