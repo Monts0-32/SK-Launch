@@ -148,6 +148,14 @@ public class InstallerApp extends Application {
         progressLabel.setStyle("-fx-font-size: 12px; -fx-text-fill: #555;");
         progressLabel.setWrapText(true);
         progressLabel.setMaxWidth(600);
+        // Click to copy status text to clipboard - handy for debugging.
+        progressLabel.setOnMouseClicked(e -> {
+            if (progressLabel.getText() != null && !progressLabel.getText().isBlank()) {
+                javafx.scene.input.ClipboardContent cc = new javafx.scene.input.ClipboardContent();
+                cc.putString(progressLabel.getText());
+                javafx.scene.input.Clipboard.getSystemClipboard().setContent(cc);
+            }
+        });
 
         summaryBox = new VBox(4);
         summaryBox.setVisible(false);
@@ -182,25 +190,59 @@ public class InstallerApp extends Application {
     // ---- Manifest + detection ----
 
     private void loadManifestAndDetect() {
+        Platform.runLater(() -> {
+            progressLabel.setText("Downloading mod list...");
+            progressLabel.setStyle("-fx-font-size: 12px; -fx-text-fill: #555;");
+        });
         try {
             manifest = loadManifest();
             Platform.runLater(() -> {
                 headerStatus.setText("Modpack: " + manifest.getName()
                         + " - Minecraft " + manifest.getMinecraftVersion()
                         + " + Fabric " + manifest.getFabricLoader());
-                detectAndRender();
+                progressLabel.setText("Detecting Minecraft launchers...");
+                try {
+                    detectAndRender();
+                    progressLabel.setText("Ready");
+                    progressLabel.setStyle("-fx-font-size: 12px; -fx-text-fill: #16a34a;");
+                } catch (Exception e) {
+                    progressLabel.setText("Detection error: " + e.getMessage());
+                    progressLabel.setStyle("-fx-font-size: 12px; -fx-text-fill: #b91c1c;");
+                }
             });
         } catch (Exception e) {
+            final String msg = e.getMessage() != null ? e.getMessage() : e.toString();
             Platform.runLater(() -> {
                 headerStatus.setText("Failed to load mod list");
-                showError("Couldn't load the mod list",
-                        "The modpack.json could not be downloaded.\n\n"
-                      + "Details: " + e.getMessage() + "\n\n"
-                      + "Check your internet connection and the manifest URL in the launcher's settings.");
-                progressLabel.setText("Could not load mod list.");
+                progressLabel.setText("Could not load mod list: " + msg);
                 progressLabel.setStyle("-fx-font-size: 12px; -fx-text-fill: #b91c1c;");
+                showManifestLoadError(msg);
             });
         }
+    }
+
+    /** Pops a dialog explaining why the manifest fetch failed and what to do about it. */
+    private void showManifestLoadError(String details) {
+        Alert a = new Alert(Alert.AlertType.ERROR);
+        a.setTitle("Couldn't load the mod list");
+        a.setHeaderText("The modpack.json could not be downloaded");
+        a.setContentText(
+            "Most common causes:\n"
+          + "  - The manifest URL points at a private GitHub repo. It MUST be public.\n"
+          + "  - The URL was typed wrong or no longer exists.\n"
+          + "  - No internet connection.\n\n"
+          + "Technical details:\n" + details);
+        a.getDialogPane().setPrefWidth(520);
+        // Add a 'Copy details' button so you can share the error easily.
+        ButtonType copyBtn = new ButtonType("Copy details");
+        a.getButtonTypes().add(copyBtn);
+        a.showAndWait().ifPresent(bt -> {
+            if (bt == copyBtn) {
+                javafx.scene.input.ClipboardContent cc = new javafx.scene.input.ClipboardContent();
+                cc.putString(details);
+                javafx.scene.input.Clipboard.getSystemClipboard().setContent(cc);
+            }
+        });
     }
 
     private void detectAndRender() {
