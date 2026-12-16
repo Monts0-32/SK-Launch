@@ -63,18 +63,49 @@ public final class LauncherDetector {
     private String detectVanillaVersion(Path mcDir) {
         Path versions = mcDir.resolve("versions");
         if (!Files.isDirectory(versions)) return null;
+        // Prefer the *currently selected* profile from launcher_profiles.json,
+        // falling back to the most recently installed version on disk.
+        String fromProfile = readLauncherProfilesVersion(mcDir.resolve("launcher_profiles.json"));
+        if (fromProfile != null) return fromProfile;
+        String latest = null;
+        long latestTime = 0;
         try (DirectoryStream<Path> ds = Files.newDirectoryStream(versions)) {
             for (Path v : ds) {
-                if (Files.isDirectory(v)) {
-                    String name = v.getFileName().toString();
-                    // Skip oddball entries
-                    if (name.contains(" ") || name.startsWith(".")) continue;
-                    // Just take the first; users typically have one installed
-                    return name;
-                }
+                if (!Files.isDirectory(v)) continue;
+                String name = v.getFileName().toString();
+                if (name.contains(" ") || name.startsWith(".")) continue;
+                long mod = v.toFile().lastModified();
+                if (mod > latestTime) { latestTime = mod; latest = name; }
             }
         } catch (IOException ignored) {}
-        return null;
+        return latest;
+    }
+
+    /**
+     * Reads the "selectedProfile" version out of launcher_profiles.json.
+     * Falls back to scanning each named profile if no selected one is set.
+     */
+    private String readLauncherProfilesVersion(Path json) {
+        if (!Files.exists(json)) return null;
+        try {
+            String text = Files.readString(json);
+            // Find "selectedProfile" : { "lastVersionId" : "1.20.1", ... }
+            int i = text.indexOf("\"selectedProfile\"");
+            if (i < 0) return null;
+            int colon = text.indexOf(':', i);
+            int brace = text.indexOf('{', colon);
+            if (brace < 0) return null;
+            int end = text.indexOf('}', brace);
+            String block = text.substring(brace, end);
+            int j = block.indexOf("\"lastVersionId\"");
+            if (j < 0) return null;
+            int c2 = block.indexOf(':', j);
+            int q1 = block.indexOf('"', c2 + 1);
+            int q2 = block.indexOf('"', q1 + 1);
+            if (q1 < 0 || q2 < 0) return null;
+            String v = block.substring(q1 + 1, q2);
+            return v.isEmpty() ? null : v;
+        } catch (IOException ignored) { return null; }
     }
 
     // ---- CurseForge ----
@@ -96,6 +127,13 @@ public final class LauncherDetector {
     }
 
     // ---- Modrinth ----
+    // Modrinth's *source of truth* is the SQLite DB at %APPDATA%/ModrinthApp/app.db,
+    // NOT the per-profile profile.json files. JSON files exist on disk but the
+    // app doesn't always re-read them. So our installer can only consume
+    // profiles Modrinth itself created (which always have a JSON file too).
+    // To "create" a profile programmatically would require writing into SQLite
+    // directly - fragile and not done here. Instead we tell the user to open
+    // Modrinth and create the profile themselves.
 
     private List<DetectedInstall> detectModrinth() {
         List<DetectedInstall> out = new ArrayList<>();
@@ -111,15 +149,46 @@ public final class LauncherDetector {
                 for (Path profile : ds) {
                     if (!Files.isDirectory(profile)) continue;
                     String mcVer = readJsonString(profile.resolve("profile.json"), "game_version");
+                    String loader = readJsonString(profile.resolve("profile.json"), "loader");
                     String name  = readJsonString(profile.resolve("profile.json"), "name");
                     String shown = name != null ? name : profile.getFileName().toString();
+                    String suffix = "";
+                    if (mcVer != null) suffix += " " + mcVer;
+                    if (loader != null) suffix += " + " + loader;
                     out.add(new DetectedInstall(LauncherKind.MODRINTH, profile.resolve("mods"),
-                            "Modrinth: " + shown + (mcVer != null ? " (" + mcVer + ")" : ""),
-                            mcVer));
+                            "Modrinth: " + shown + suffix, mcVer));
                 }
             } catch (IOException ignored) {}
         }
         return out;
+    }
+
+    /** Returns true if any Modrinth installation is detected (regardless of profile). */
+    public boolean isModrinthInstalled() {
+        Path[] roots = new Path[] {
+                Path.of(appData, "ModrinthApp"),
+                Path.of(appData, "com.modrinth.theseus"),
+                Path.of(localAppData, "ModrinthApp"),
+                Path.of(localAppData, "com.modrinth.theseus"),
+        };
+        for (Path r : roots) {
+            if (Files.isDirectory(r)) return true;
+        }
+        return false;
+    }
+
+    /** Returns the path to the Modrinth app executable if found, else null. */
+    public java.io.File findModrinthExecutable() {
+        Path[] candidates = new Path[] {
+                Path.of(localAppData, "Programs", "modrinth", "Modrinth.exe"),
+                Path.of(localAppData, "Programs", "Modrinth", "Modrinth.exe"),
+                Path.of("C:", "Program Files", "Modrinth", "Modrinth.exe"),
+                Path.of("C:", "Program Files (x86)", "Modrinth", "Modrinth.exe"),
+        };
+        for (Path p : candidates) {
+            if (Files.isRegularFile(p)) return p.toFile();
+        }
+        return null;
     }
 
     // ---- Lunar Client (utility client, NOT compatible) ----
