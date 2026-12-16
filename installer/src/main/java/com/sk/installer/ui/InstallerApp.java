@@ -240,7 +240,6 @@ public class InstallerApp extends Application {
                 if (Files.exists(staging)) deleteRec(staging);
                 Files.createDirectories(staging);
 
-                setProgress(0.05);
                 setMessage("Resolving mod list for Minecraft " + manifest.getMinecraftVersion() + "...");
                 List<ModDownloader.Result> resolved = ModDownloader.downloadAll(manifest, staging);
                 long failed = resolved.stream().filter(r -> !r.ok()).count();
