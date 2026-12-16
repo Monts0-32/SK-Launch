@@ -12,6 +12,22 @@ Update the mod list once → every player's next launch picks it up.
 
 ---
 
+## Quick start
+
+New here? **[Open CHECKLIST.md](CHECKLIST.md)** — it walks through
+installing Java + Maven, getting your Azure client id, and running the
+build script step by step.
+
+The two scripts at the repo root do everything:
+
+| Script | What it does |
+|---|---|
+| `start.bat launcher` / `start.sh launcher` | Run the launcher dev window (no `.msi`) |
+| `start.bat installer` / `start.sh installer` | Run the mod installer dev window |
+| `build-installers.bat "<client_id>" "<manifest_url>"` / `.sh` | Build the two `.msi` installers for distribution |
+
+---
+
 ## What players experience
 
 **Launcher:**
