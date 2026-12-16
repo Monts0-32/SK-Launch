@@ -34,15 +34,11 @@ mvn -B clean package \
 
 echo
 echo "[2/3] Bundling launcher installer..."
-mvn -B -pl launcher org.panteleyev:jpackage-maven-plugin:jlink \
-    -Dsk.azure.clientId="$AZURE_CLIENT_ID"
 mvn -B -pl launcher org.panteleyev:jpackage-maven-plugin:jpackage \
     -Dsk.azure.clientId="$AZURE_CLIENT_ID"
 
 echo
 echo "[3/3] Bundling installer..."
-mvn -B -pl installer org.panteleyev:jpackage-maven-plugin:jlink \
-    -Dsk.manifest.url="$MANIFEST_URL"
 mvn -B -pl installer org.panteleyev:jpackage-maven-plugin:jpackage \
     -Dsk.manifest.url="$MANIFEST_URL"
 

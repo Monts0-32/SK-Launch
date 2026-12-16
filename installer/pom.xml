@@ -80,8 +80,9 @@
                     <mainClass>com.sk.installer.ui.InstallerApp</mainClass>
                 </configuration>
             </plugin>
-            <!-- Production: build a custom JRE with jlink, then wrap it in an .msi.
-                 Run via: mvn package jpackage:jlink jpackage:jpackage -->
+            <!-- Production: `mvn package jpackage:jpackage`
+                 jpackage builds its own custom JRE (including JavaFX from
+                 target/dependency) and wraps the app in a .msi. -->
             <plugin>
                 <groupId>org.panteleyev</groupId>
                 <artifactId>jpackage-maven-plugin</artifactId>
@@ -91,7 +92,6 @@
                     <name>${sk.app.name}</name>
                     <vendor>SK Server</vendor>
                     <destination>target/dist</destination>
-                    <runtimeImage>target/jlink-runtime</runtimeImage>
                     <modulePath>
                         <modulePath>${project.build.directory}/dependency</modulePath>
                     </modulePath>

@@ -86,8 +86,10 @@
                 </configuration>
             </plugin>
 
-            <!-- Production: build a custom JRE with jlink, then wrap it in an .msi.
-                 Run via: mvn package jpackage:jlink jpackage:jpackage -->
+            <!-- Production: `mvn package jpackage:jpackage`
+                 jpackage builds its own custom JRE (including JavaFX from
+                 target/dependency) and wraps the app in a .msi.
+                 Run via the build-installers.bat / build-installers.sh script. -->
             <plugin>
                 <groupId>org.panteleyev</groupId>
                 <artifactId>jpackage-maven-plugin</artifactId>
@@ -100,7 +102,6 @@
                     <javaOptions>
                         <option>-Dsk.azure.clientId=${sk.azure.clientId}</option>
                     </javaOptions>
-                    <runtimeImage>target/jlink-runtime</runtimeImage>
                     <modulePath>
                         <modulePath>${project.build.directory}/dependency</modulePath>
                     </modulePath>
