@@ -4,6 +4,7 @@ import com.sk.installer.detect.DetectedInstall;
 import com.sk.installer.detect.LauncherDetector;
 import com.sk.installer.detect.LauncherIconFactory;
 import com.sk.installer.detect.LauncherKind;
+import com.sk.installer.detect.ModrinthProfileCreator;
 import com.sk.installer.inject.ModInjector;
 import com.sk.installer.inject.ModInjector.Report;
 import com.sk.installer.update.InstalledMod;
