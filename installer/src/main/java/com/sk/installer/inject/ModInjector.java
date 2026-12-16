@@ -47,12 +47,17 @@ public final class ModInjector {
         }
 
         // Lock to the manifest's Minecraft version. If the target's version is known
-        // and doesn't match, refuse to install (the mods are version-specific).
+        // and doesn't match (neither selected nor any installed version for vanilla),
+        // refuse to install (the mods are version-specific).
         String manifestMc = manifest.getMinecraftVersion();
-        if (target.gameVersion != null && !target.gameVersion.equals(manifestMc)) {
+        if (target.gameVersion != null && !target.hasVersion(manifestMc)) {
             return new Report(target, List.of(), List.of(),
-                    "Minecraft version mismatch: target is " + target.gameVersion
-                  + ", this modpack is for " + manifestMc + ". Update the target launcher first.");
+                    "Minecraft version mismatch: this modpack is for " + manifestMc
+                  + ", but no matching version is installed (selected: "
+                  + target.gameVersion
+                  + (target.installedVersions.isEmpty() ? ""
+                     : ", installed: " + String.join(", ", target.installedVersions))
+                  + "). Update the launcher first.");
         }
 
         Files.createDirectories(stagingDir);

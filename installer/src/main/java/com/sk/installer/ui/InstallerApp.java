@@ -226,7 +226,7 @@ public class InstallerApp extends Application {
         }
 
         boolean hasCompatible = detected.stream().anyMatch(d ->
-                d.kind.modCompatible && (d.gameVersion == null || d.gameVersion.equals(mc)));
+                d.kind.modCompatible && d.hasVersion(mc));
         installBtn.setDisable(!hasCompatible);
     }
 
@@ -249,7 +249,8 @@ public class InstallerApp extends Application {
     private Node cardFor(DetectedInstall d, String manifestMc) {
         HBox card = new HBox(12);
         boolean ok = d.kind.modCompatible;
-        boolean versionOk = ok && (d.gameVersion == null || d.gameVersion.equals(manifestMc));
+        // Version is OK if gameVersion matches OR any installed version matches.
+        boolean versionOk = ok && d.hasVersion(manifestMc);
         card.setStyle(
             "-fx-background-color: " + (ok ? (versionOk ? "#ffffff" : "#fef3f2") : "#f7f7f9") + ";"
           + "-fx-border-color: "    + (ok ? (versionOk ? "#cbd5e1" : "#fca5a5") : "#e2e8f0") + ";"
@@ -265,20 +266,29 @@ public class InstallerApp extends Application {
         logoWrap.getChildren().add(LauncherIconFactory.iconFor(d.kind));
 
         VBox info = new VBox(3);
-        info.setMinWidth(220);
+        info.setMinWidth(240);
         Label name = new Label(d.label != null ? d.label : "?");
         name.setStyle("-fx-font-size: 14px; -fx-font-weight: bold; -fx-text-fill: #111827;");
         Label path = new Label(d.modsDir != null ? d.modsDir.toString()
                 : (ok ? "(mods folder will be created)" : "(no mods folder)"));
         path.setStyle("-fx-font-size: 11px; -fx-text-fill: #6b7280;");
         path.setWrapText(true);
-        if (!versionOk && d.gameVersion != null) {
+        info.getChildren().addAll(name, path);
+
+        // List every installed Minecraft version (vanilla only).
+        if (!d.installedVersions.isEmpty()) {
+            Label versionsLabel = new Label(
+                    "Installed versions: " + String.join(", ", d.installedVersions));
+            versionsLabel.setStyle("-fx-font-size: 11px; -fx-text-fill: #374151;");
+            versionsLabel.setWrapText(true);
+            info.getChildren().add(versionsLabel);
+        }
+
+        if (!versionOk && d.gameVersion != null && !d.installedVersions.contains(manifestMc)) {
             Label mismatch = new Label(
-                    "Installed MC " + d.gameVersion + " - modpack needs " + manifestMc);
+                    "Modpack needs MC " + manifestMc + " - not installed here.");
             mismatch.setStyle("-fx-font-size: 11px; -fx-text-fill: #b91c1c; -fx-font-weight: bold;");
-            info.getChildren().addAll(name, mismatch, path);
-        } else {
-            info.getChildren().addAll(name, path);
+            info.getChildren().add(mismatch);
         }
 
         VBox right = new VBox(4);

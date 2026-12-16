@@ -35,10 +35,11 @@ public final class LauncherDetector {
         // Legacy launcher installs to %APPDATA%\.minecraft.
         Path mc = Path.of(appData, ".minecraft");
         if (Files.isDirectory(mc)) {
-            String ver = detectVanillaVersion(mc);
+            String selected = detectVanillaVersion(mc);
+            List<String> all = listVanillaVersions(mc);
             out.add(new DetectedInstall(LauncherKind.VANILLA, mc.resolve("mods"),
-                    "Minecraft Launcher (.minecraft)" + (ver != null ? " " + ver : ""),
-                    ver));
+                    "Minecraft Launcher (.minecraft)" + (selected != null ? " (" + selected + ")" : ""),
+                    selected, all));
         }
         // Modern launcher (Microsoft Store) installs to
         // %LOCALAPPDATA%\Packages\Microsoft.4297127A2FCB5F8_*\LocalCache\Roaming\.minecraft
@@ -48,10 +49,11 @@ public final class LauncherDetector {
                 for (Path pkg : ds) {
                     Path modern = pkg.resolve("LocalCache").resolve("Roaming").resolve(".minecraft");
                     if (Files.isDirectory(modern)) {
-                        String ver = detectVanillaVersion(modern);
+                        String selected = detectVanillaVersion(modern);
+                        List<String> all = listVanillaVersions(modern);
                         out.add(new DetectedInstall(LauncherKind.VANILLA, modern.resolve("mods"),
-                                "Minecraft Launcher (Microsoft Store)" + (ver != null ? " " + ver : ""),
-                                ver));
+                                "Minecraft Launcher (Microsoft Store)" + (selected != null ? " (" + selected + ")" : ""),
+                                selected, all));
                     }
                 }
             } catch (IOException ignored) {}
@@ -79,6 +81,23 @@ public final class LauncherDetector {
             }
         } catch (IOException ignored) {}
         return latest;
+    }
+
+    /** All installed Minecraft version directory names (no filter, sorted newest-first). */
+    private List<String> listVanillaVersions(Path mcDir) {
+        Path versions = mcDir.resolve("versions");
+        List<String> out = new ArrayList<>();
+        if (!Files.isDirectory(versions)) return out;
+        try (DirectoryStream<Path> ds = Files.newDirectoryStream(versions)) {
+            for (Path v : ds) {
+                if (!Files.isDirectory(v)) continue;
+                String name = v.getFileName().toString();
+                if (name.contains(" ") || name.startsWith(".")) continue;
+                out.add(name);
+            }
+        } catch (IOException ignored) {}
+        out.sort((a, b) -> b.compareTo(a));   // newest semver-ish first
+        return out;
     }
 
     /**
