@@ -87,9 +87,10 @@
             </plugin>
 
             <!-- Production: `mvn package jpackage:jpackage`
-                 jpackage builds its own custom JRE (including JavaFX from
-                 target/dependency) and wraps the app in a .msi.
-                 Run via the build-installers.bat / build-installers.sh script. -->
+                 The custom JRE is built by `jlink` in the build script (jpackage
+                 needs a pre-built runtime image; the plugin doesn't do jlink
+                 itself). The script writes target/jlink-runtime before invoking
+                 jpackage, and the plugin reads <runtimeImage> from there. -->
             <plugin>
                 <groupId>org.panteleyev</groupId>
                 <artifactId>jpackage-maven-plugin</artifactId>
@@ -102,14 +103,8 @@
                     <javaOptions>
                         <option>-Dsk.azure.clientId=${sk.azure.clientId}</option>
                     </javaOptions>
-                    <modulePath>
-                        <modulePath>${project.build.directory}/dependency</modulePath>
-                    </modulePath>
+                    <runtimeImage>${project.build.directory}/jlink-runtime</runtimeImage>
                     <module>com.sk.launcher/com.sk.launcher.ui.LauncherApp</module>
-                    <addModules>java.base,java.net.http,jdk.crypto.ec,java.sql,javafx.controls,javafx.fxml,java.management</addModules>
-                    <stripDebug>true</stripDebug>
-                    <noManPages>true</noManPages>
-                    <noHeaderFiles>true</noHeaderFiles>
                 </configuration>
             </plugin>
         </plugins>
