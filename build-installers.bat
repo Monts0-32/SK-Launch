@@ -31,8 +31,8 @@ if "%JAVA_HOME%"=="" (
 )
 
 REM Bail out early if the installer app is still running - it holds the JAR open.
-tasklist /FI "IMAGENAME eq SK Mod Installer.exe" 2>NUL | find /I "SK Mod Installer.exe" >NUL
-if not errorlevel 1 (
+tasklist | findstr /I "SK Mod Installer.exe" >NUL
+if %errorlevel% == 0 (
     echo.
     echo SK Mod Installer is still running. Close it (or end the process in
     echo Task Manager) before rebuilding, or mvn clean will fail to delete
@@ -40,8 +40,8 @@ if not errorlevel 1 (
     echo.
     exit /b 1
 )
-tasklist /FI "IMAGENAME eq SK Launch.exe" 2>NUL | find /I "SK Launch.exe" >NUL
-if not errorlevel 1 (
+tasklist | findstr /I "SK Launch.exe" >NUL
+if %errorlevel% == 0 (
     echo.
     echo SK Launch is still running. Close it before rebuilding.
     echo.
