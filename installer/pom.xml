@@ -95,7 +95,8 @@
                     <vendor>SK Server</vendor>
                     <destination>target/dist</destination>
                     <runtimeImage>${project.build.directory}/jlink-runtime</runtimeImage>
-                    <module>com.sk.installer/com.sk.installer.ui.InstallerApp</module>
+                    <mainJar>${project.build.directory}/${project.build.finalName}.jar</mainJar>
+                    <mainClass>com.sk.installer.ui.InstallerApp</mainClass>
                 </configuration>
             </plugin>
         </plugins>
