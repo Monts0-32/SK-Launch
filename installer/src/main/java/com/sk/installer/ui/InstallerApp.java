@@ -172,7 +172,8 @@ public class InstallerApp extends Application {
                     setMessage("Installing into: " + t.label);
                     Report rep = ModInjector.inject(t, manifest, staging);
                     done++;
-                    Platform.runLater(() -> bar.setProgress(done / (double) targets.size()));
+                    final int currentDone = done;
+                    Platform.runLater(() -> bar.setProgress(currentDone / (double) targets.size()));
                     if (!rep.ok()) {
                         summary.append("\n  ").append(t.label).append(": ").append(rep.error);
                     } else {
@@ -203,7 +204,7 @@ public class InstallerApp extends Application {
         Platform.runLater(() -> status.setText(msg));
     }
 
-    private ModpackManifest loadManifest() throws IOException {
+    private ModpackManifest loadManifest() throws IOException, InterruptedException {
         // 1. Baked-in URL
         String bakedUrl = readBakedManifestUrl();
         if (!bakedUrl.isEmpty()) return ManifestLoader.fromUrl(bakedUrl);
