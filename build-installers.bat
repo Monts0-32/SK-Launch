@@ -10,8 +10,8 @@ REM Example: build-installers.bat a1b2c3d4-e5f6-7890-abcd-ef1234567890 ^
 REM                                https://raw.githubusercontent.com/you/sk-config/main/modpack.json
 REM
 REM Produces two Windows installer files:
-REM   launcher\target\dist\SK Launch-1.0.0.exe
-REM   installer\target\dist\SK Mod Installer-1.0.0.exe
+REM   launcher\target\dist\SK Launch-1.0.0.msi
+REM   installer\target\dist\SK Mod Installer-1.0.0.msi
 REM ---------------------------------------------------------------
 
 if "%~1"=="" goto usage
@@ -82,8 +82,8 @@ echo.
 echo === Done ===
 echo.
 echo Output files:
-echo   launcher\target\dist\SK Launch-1.0.0.exe
-echo   installer\target\dist\SK Mod Installer-1.0.0.exe
+echo   launcher\target\dist\SK Launch-1.0.0.msi
+echo   installer\target\dist\SK Mod Installer-1.0.0.msi
 echo.
 echo Upload these to wherever your players download from.
 endlocal
